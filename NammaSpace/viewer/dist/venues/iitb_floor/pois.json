@@ -1,0 +1,112 @@
+[
+  {
+    "id": "reception-desk",
+    "name": "Reception Desk",
+    "category": "Access",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      13.37,
+      2.07,
+      3.7
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11,
+    "description": "Curved blue reception desk"
+  },
+  {
+    "id": "security-desk",
+    "name": "Security Desk",
+    "category": "Access",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      -4.15,
+      1.46,
+      -4.56
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11,
+    "description": "Wooden lobby security and info counter"
+  },
+  {
+    "id": "fire-hose",
+    "name": "Fire Hose Cabinet",
+    "category": "Safety",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      -3.4,
+      3.08,
+      -6.0
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11,
+    "description": "Wall-mounted red fire hose cabinet"
+  },
+  {
+    "id": "emergency-exit",
+    "name": "Emergency Exit",
+    "category": "Safety",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      1.98,
+      2.58,
+      -5.51
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11,
+    "description": "Push-bar emergency exit door"
+  },
+  {
+    "id": "elevator-lobby",
+    "name": "Elevator Lobby",
+    "category": "Access",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      6.37,
+      2.38,
+      -5.59
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11,
+    "description": "Twin passenger elevators"
+  }
+]

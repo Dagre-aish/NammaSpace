@@ -1,0 +1,170 @@
+[
+  {
+    "id": "desk_chair",
+    "name": "Desk Chair",
+    "category": "Seating",
+    "aliases": [
+      "chair",
+      "desk chair",
+      "seating"
+    ],
+    "position": [
+      -3.141,
+      0.854,
+      -2.863
+    ],
+    "approach_point": [
+      -3.095,
+      0.075,
+      -2.833
+    ],
+    "facing": [
+      0.0,
+      0.4763,
+      0.0,
+      0.8793
+    ],
+    "confidence": 0.79,
+    "views": 7
+  },
+  {
+    "id": "desk_chair_2",
+    "name": "Desk Chair 2",
+    "category": "Seating",
+    "aliases": [
+      "chair",
+      "desk chair",
+      "seating"
+    ],
+    "position": [
+      -3.42,
+      0.375,
+      -1.109
+    ],
+    "approach_point": [
+      -3.374,
+      0.075,
+      -1.066
+    ],
+    "facing": [
+      0.0,
+      0.3982,
+      0.0,
+      0.9173
+    ],
+    "confidence": 0.81,
+    "views": 6
+  },
+  {
+    "id": "desk_chair_3",
+    "name": "Desk Chair 3",
+    "category": "Seating",
+    "aliases": [
+      "chair",
+      "desk chair",
+      "seating"
+    ],
+    "position": [
+      -3.181,
+      0.972,
+      -4.363
+    ],
+    "approach_point": [
+      -3.467,
+      0.075,
+      -4.321
+    ],
+    "facing": [
+      0.0,
+      -0.6537,
+      0.0,
+      0.7567
+    ],
+    "confidence": 0.75,
+    "views": 4
+  },
+  {
+    "id": "fire_safety",
+    "name": "Fire Safety",
+    "category": "Safety",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      -4.747,
+      0.59,
+      -5.025
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11
+  },
+  {
+    "id": "exit",
+    "name": "Exit",
+    "category": "Access",
+    "aliases": [
+      "exit sign",
+      "access"
+    ],
+    "position": [
+      -5.295,
+      2.541,
+      -4.866
+    ],
+    "approach_point": [
+      -5.295,
+      0.075,
+      -4.866
+    ],
+    "confidence": 0.46,
+    "views": 3
+  },
+  {
+    "id": "exit_2",
+    "name": "Exit 2",
+    "category": "Access",
+    "aliases": [
+      "exit sign",
+      "access"
+    ],
+    "position": [
+      5.346,
+      2.279,
+      9.375
+    ],
+    "approach_point": [
+      5.346,
+      0.075,
+      9.375
+    ],
+    "confidence": 0.43,
+    "views": 7
+  },
+  {
+    "id": "wardrobe",
+    "name": "Wardrobe",
+    "category": "Storage",
+    "aliases": [
+      "wardrobe",
+      "storage"
+    ],
+    "position": [
+      4.136,
+      1.262,
+      9.525
+    ],
+    "approach_point": [
+      4.136,
+      0.075,
+      9.525
+    ],
+    "confidence": 0.63,
+    "views": 3
+  }
+]

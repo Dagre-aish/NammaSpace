@@ -1,0 +1,38 @@
+{
+  "id": "security_to_auditorium",
+  "title": "Security Desk \u2192 Auditorium Door",
+  "floorY": 0.33,
+  "eyeOffset": 1.52,
+  "waypoints": [
+    {
+      "label": "Security Desk",
+      "x": -2.7,
+      "y": 0.33,
+      "z": -3.88
+    },
+    {
+      "label": "Elevator Lobby",
+      "x": 6.06,
+      "y": 0.33,
+      "z": -4.94
+    },
+    {
+      "label": "Main Corridor",
+      "x": 5.56,
+      "y": 0.33,
+      "z": -10.12
+    },
+    {
+      "label": "Auditorium Steps",
+      "x": 5.11,
+      "y": 0.33,
+      "z": -14.7
+    },
+    {
+      "label": "Auditorium Door",
+      "x": 7.89,
+      "y": 0.68,
+      "z": -14.97
+    }
+  ]
+}

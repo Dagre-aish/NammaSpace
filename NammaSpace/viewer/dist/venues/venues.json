@@ -1,0 +1,22 @@
+[
+  {
+    "id": "iitb_auditorium",
+    "name": "IITB Auditorium"
+  },
+  {
+    "id": "iitb_floor",
+    "name": "IITB White Floor",
+    "spawn": {
+      "position": [
+        9.06,
+        2.27,
+        14.57
+      ],
+      "target": [
+        1.29,
+        2.22,
+        -0.72
+      ]
+    }
+  }
+]

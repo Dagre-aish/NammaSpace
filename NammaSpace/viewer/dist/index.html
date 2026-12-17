@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>NAMMA SPACE — Spatial Digital Twin & Indoor Wayfinding</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/pitch-wave-ui.css" />
+  <script src="/pitch-wave-ui.js"></script>
+  <script type="module" crossorigin src="/assets/index-DJyR6utu.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-DDfb3iyl.css">
+</head>
+  <body>
+    <canvas id="viewport"></canvas>
+
+    <!-- Single Top-Center Toast -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Live AR Turn Banner -->
+    <div id="ar-banner" class="glass-pill ar-banner hidden">
+      <span id="ar-arrow">↑</span>
+      <span id="ar-banner-text">Follow glowing floor chevrons</span>
+      <strong id="ar-banner-dist">0.0 m</strong>
+    </div>
+
+    <!-- Smooth Venue Loading Screen (Wave Shimmer + Progress) -->
+    <div id="loader" class="loader">
+      <div class="loader-shell">
+        <div class="loader-brand">
+          <span class="brand-dot"></span>
+          <span class="loader-wordmark">NAMMA SPACE</span>
+        </div>
+        <div id="loader-venue" class="loader-venue">IITB AUDITORIUM</div>
+        <div class="loader-wave" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="loader-bar-track">
+          <div id="loader-bar-fill" class="loader-bar-fill" style="width: 12%"></div>
+        </div>
+        <div class="loader-meta-row">
+          <span id="loader-text">Initializing 3D Gaussian Splat…</span>
+          <span id="loader-pct" class="mono">12%</span>
+        </div>
+        <div class="loader-hint">WASD to move &bull; Drag to look &bull; Click floor map to navigate</div>
+      </div>
+    </div>
+
+    <!-- Floating Exit Zen Pill (visible only in Zen Mode) -->
+    <button id="btn-exit-zen" class="glass-pill exit-zen-btn" title="Exit Zen Mode (Z)">Exit Zen <kbd>Z</kbd></button>
+
+    <!-- Top Floating HUD (3 Clean Zones) -->
+    <header id="hud-top" class="hud-top">
+      <!-- Zone 1: Brand & Venue Switcher -->
+      <div class="glass-pill brand-pill">
+        <span class="brand-dot"></span>
+        <span class="brand-title">NAMMA SPACE</span>
+        <span class="brand-sep"></span>
+        <select id="venue-select" aria-label="Select Venue"></select>
+      </div>
+
+      <!-- Zone 2: Semantic Search & Category Filter Chips -->
+      <div class="search-wrap">
+        <div class="glass-pill search-pill">
+          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="poi-search" type="text" placeholder="Search rooms, exits, landmarks…" autocomplete="off" />
+          <button id="btn-clear-search" class="icon-btn hidden" title="Clear search">×</button>
+        </div>
+        <div id="category-chips" class="chips-row"></div>
+        <div id="search-results" class="search-results hidden"></div>
+      </div>
+
+      <!-- Zone 3: Mode & Tool Controls -->
+      <div class="actions-row">
+        <button id="btn-mode" class="glass-btn gold">Walk Mode</button>
+        <button id="btn-places" class="glass-btn">Places</button>
+        <button id="btn-ar" class="glass-btn">Mobile AR</button>
+        <button id="btn-edit" class="glass-btn">Edit <kbd>F2</kbd></button>
+        <button id="btn-zen" class="glass-btn" title="Zen Mode (Z)">Zen</button>
+      </div>
+    </header>
+
+    <!-- Floating POI Quick-Action Card (on clicking any 3D POI pin) -->
+    <section id="poi-action-card" class="glass-panel poi-action-card hidden">
+      <div class="poi-action-head">
+        <div>
+          <div id="poi-action-cat" class="eyebrow">LANDMARK</div>
+          <div id="poi-action-name" class="poi-action-title">Landmark Name</div>
+        </div>
+        <button id="btn-close-poi-action" class="icon-btn" title="Close">×</button>
+      </div>
+      <div id="poi-action-dist" class="poi-action-dist mono">0.0 m away</div>
+      <div class="poi-action-btns">
+        <button id="btn-poi-nav" class="glass-btn cyan">Navigate Here</button>
+        <button id="btn-poi-fly" class="glass-btn gold">Fly To</button>
+      </div>
+    </section>
+
+    <!-- Bottom-Center Active Wayfinding Pill -->
+    <section id="route-card" class="glass-panel route-card hidden">
+      <div class="route-main">
+        <div class="route-info">
+          <div class="eyebrow">ACTIVE ROUTE <span id="route-backend" class="badge">A*</span></div>
+          <div class="route-title-row">
+            <span id="route-dest" class="route-dest">Destination</span>
+            <span class="route-stat mono"><strong id="route-dist">0.0 m</strong> &middot; <span id="route-eta">0s</span></span>
+          </div>
+          <div id="route-turn" class="route-turn">Follow the cyan corridor</div>
+        </div>
+        <div class="route-btns">
+          <button id="btn-autowalk" class="glass-btn gold">Auto-Walk</button>
+          <button id="btn-drop-obs" class="glass-btn warn">Obstacle</button>
+          <button id="btn-clear-obs" class="glass-btn hidden">Clear</button>
+          <button id="btn-open-ar-route" class="glass-btn">AR</button>
+          <button id="btn-cancel-route" class="glass-btn" title="End Route">End</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mobile AR Wayfinding Panel -->
+    <section id="ar-panel" class="glass-panel ar-panel hidden">
+      <div class="drawer-head">
+        <span>MOBILE AR WAYFINDING</span>
+        <button id="btn-close-ar" class="icon-btn" title="Close">×</button>
+      </div>
+      <label class="field-lbl">From Landmark<select id="ar-from"></select></label>
+      <label class="field-lbl">To Destination<select id="ar-to"></select></label>
+      <label class="field-lbl">
+        <span>Heading Offset (<span id="ar-hdg-val" class="mono">0°</span>)</span>
+        <input id="ar-heading-slider" type="range" min="-180" max="180" value="0" />
+      </label>
+      <div class="route-btns">
+        <button id="btn-ar-start" class="glass-btn gold">Start Live AR</button>
+        <button id="btn-ar-qr" class="glass-btn cyan">QR Handoff</button>
+        <button id="btn-ar-resync" class="glass-btn">Re-sync</button>
+      </div>
+      <p id="ar-status" class="hint">
+        Android Chrome runs 6-DoF WebXR; iOS Safari uses live camera + gyro; Desktop previews floor chevrons.
+      </p>
+    </section>
+
+    <!-- Places Slide-Over Drawer -->
+    <aside id="places-drawer" class="glass-panel places-drawer hidden">
+      <div class="drawer-head">
+        <span>LANDMARKS &amp; POIS</span>
+        <button id="btn-close-places" class="icon-btn" title="Close">×</button>
+      </div>
+      <div id="places-list" class="places-list"></div>
+    </aside>
+
+    <!-- 3D Projected POI Labels Layer -->
+    <div id="poi-labels-layer"></div>
+
+    <!-- Bottom-Left Controls Help Button -->
+    <button id="btn-help" class="glass-pill help-fab" title="Keyboard & Mouse Controls (?)">?</button>
+
+    <!-- Collapsible & Expandable 2D Floor Map (Bottom-Right) -->
+    <div id="minimap-card" class="glass-panel minimap-card">
+      <div class="minimap-head">
+        <span>FLOOR MAP</span>
+        <div class="minimap-actions">
+          <button id="btn-minimap-expand" class="icon-btn" title="Expand / Shrink Map">⤢</button>
+          <button id="btn-minimap-toggle" class="icon-btn" title="Collapse Map">–</button>
+        </div>
+      </div>
+      <canvas id="minimap-canvas" width="200" height="200"></canvas>
+    </div>
+
+    <!-- Edit Mode Bottom Dock -->
+    <footer id="edit-bar" class="glass-pill edit-bar hidden">
+      <button id="btn-tag-poi" class="glass-btn gold">+ Tag <kbd>T</kbd></button>
+      <button id="btn-calibrate" class="glass-btn">Calibrate</button>
+      <button id="btn-paint-grid" class="glass-btn">Paint Grid</button>
+      <button id="btn-show-mesh" class="glass-btn">Show Mesh</button>
+      <button id="btn-export-pois" class="glass-btn cyan">Save pois.json</button>
+      <button id="btn-export-geojson" class="glass-btn">GeoJSON</button>
+      <button id="btn-export-imdf" class="glass-btn">IMDF</button>
+      <button id="btn-export-gml" class="glass-btn">IndoorGML</button>
+      <button id="btn-reset-pois" class="glass-btn">Reset</button>
+      <span id="telemetry" class="telemetry mono">60 FPS</span>
+    </footer>
+
+    <!-- Walkable Grid Editor Modal -->
+    <section id="grid-editor" class="glass-panel grid-editor hidden">
+      <div class="drawer-head">
+        <span>WALKABLE GRID EDITOR</span>
+        <button id="btn-close-grid" class="icon-btn">×</button>
+      </div>
+      <p class="hint">Left-drag to paint walkable/blocked. Right-click to test route.</p>
+      <div class="grid-tools">
+        <button id="btn-brush-walk" class="glass-btn gold">Walkable</button>
+        <button id="btn-brush-block" class="glass-btn">Blocked</button>
+        <input id="brush-size" type="range" min="1" max="5" value="2" />
+      </div>
+      <canvas id="grid-canvas" width="240" height="240"></canvas>
+      <div class="grid-tools">
+        <button id="btn-export-grid" class="glass-btn cyan">Export nav_grid.json</button>
+      </div>
+    </section>
+
+    <!-- QR / Mobile AR Handoff Modal -->
+    <div id="qr-modal" class="modal-backdrop hidden">
+      <div class="glass-panel qr-card">
+        <div class="drawer-head" style="width: 100%">
+          <span>MOBILE AR HANDOFF</span>
+          <button id="btn-close-qr" class="icon-btn">×</button>
+        </div>
+        <img id="qr-img" alt="QR Code" />
+        <p class="hint" style="text-align: center">
+          Scan on your phone to open the lightweight mobile 3DGS venue or pair with printed AR QR anchor cards.
+        </p>
+        <div id="qr-url" class="qr-url mono"></div>
+        <button id="btn-copy-link" class="glass-btn gold" style="width: 100%">Copy Deep Link</button>
+      </div>
+    </div>
+
+    <!-- Controls Help Modal -->
+    <div id="help-modal" class="modal-backdrop hidden">
+      <div class="glass-panel help-card">
+        <div class="drawer-head" style="width: 100%">
+          <span>CONTROLS &amp; SHORTCUTS</span>
+          <button id="btn-close-help" class="icon-btn">×</button>
+        </div>
+        <div class="shortcut-list">
+          <div class="shortcut-row"><span>Move / Walk</span><kbd>W A S D / Arrows</kbd></div>
+          <div class="shortcut-row"><span>Sprint</span><kbd>Shift</kbd></div>
+          <div class="shortcut-row"><span>Look Around</span><kbd>Left-Drag</kbd></div>
+          <div class="shortcut-row"><span>Navigate to Point</span><kbd>Right-Click / Map Click</kbd></div>
+          <div class="shortcut-row"><span>Free Fly Up / Down</span><kbd>E / Q</kbd></div>
+          <div class="shortcut-row"><span>Toggle POI Editor</span><kbd>F2</kbd></div>
+          <div class="shortcut-row"><span>Zen Mode (Hide HUD)</span><kbd>Z</kbd></div>
+          <div class="shortcut-row"><span>Close Modals</span><kbd>Esc</kbd></div>
+        </div>
+      </div>
+    </div>
+
+  </body>
+</html>

@@ -1,0 +1,134 @@
+[
+  {
+    "id": "main-stage",
+    "name": "Main Stage",
+    "category": "Stage",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      0.688,
+      1.168,
+      -4.214
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11,
+    "description": "Elevated hardwood presentation stage and podium area"
+  },
+  {
+    "id": "front-seating",
+    "name": "Front Row Seating",
+    "category": "Seating",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      0.4,
+      1.21,
+      0.919
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11,
+    "description": "Front auditorium seating rows facing the stage"
+  },
+  {
+    "id": "center-seating",
+    "name": "Center Seating",
+    "category": "Seating",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      -0.404,
+      1.236,
+      3.633
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11,
+    "description": "Mid-tier auditorium seating bowl"
+  },
+  {
+    "id": "fire-extinguisher",
+    "name": "Fire Extinguisher",
+    "category": "Safety",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      4.735,
+      0.742,
+      2.185
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11,
+    "description": "SAFEX red powder fire extinguisher on left aisle steps"
+  },
+  {
+    "id": "rear-main-exit",
+    "name": "Rear Main Exit",
+    "category": "Access",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      5.346,
+      2.05,
+      9.375
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11,
+    "description": "Main rear wooden double exit doors (left aisle)"
+  },
+  {
+    "id": "rear-side-exit",
+    "name": "Rear Side Exit",
+    "category": "Access",
+    "aliases": [
+      "fire extinguisher",
+      "safety"
+    ],
+    "position": [
+      -4.935,
+      1.506,
+      10.585
+    ],
+    "approach_point": [
+      -4.747,
+      0.075,
+      -5.025
+    ],
+    "confidence": 0.85,
+    "views": 11,
+    "description": "Secondary rear wooden double exit doors (right aisle)"
+  }
+]

@@ -1,0 +1,13 @@
+# Heavy splat / point-cloud source files
+SPLATFILES/
+*.ply
+*.splat
+*.flat
+
+# Dependencies & environment secrets
+node_modules/
+.env
+.env.*
+
+# Local Vercel metadata
+.vercel

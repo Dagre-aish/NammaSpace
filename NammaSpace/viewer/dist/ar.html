@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>Namma Space — AR Navigation</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: #090b0f; color: #f2f0ec;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    user-select: none;
+  }
+  #cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; background: #0a0c10; }
+  #overlay { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+
+  #gate {
+    position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; padding: 24px;
+    background: rgba(9, 11, 15, 0.94); backdrop-filter: blur(14px); text-align: center;
+  }
+  #gate.hidden { display: none; }
+  .g-kicker { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #7dd3fc; }
+  .g-title { font-size: 22px; font-weight: 700; }
+  .g-sub { font-size: 13px; color: rgba(242,240,236,0.72); max-width: 290px; line-height: 1.45; }
+  #start-btn {
+    margin-top: 8px; padding: 13px 30px; border-radius: 999px; border: none;
+    background: #f2f0ec; color: #090b0f; font-size: 15px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  }
+
+  .hud { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; pointer-events: none; }
+  .top-box {
+    pointer-events: auto; align-self: center;
+    margin: max(14px, env(safe-area-inset-top)) 14px 0;
+    width: calc(100% - 28px); max-width: 420px;
+    background: rgba(12, 14, 18, 0.82); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 15px; padding: 11px 14px; display: flex; align-items: center; gap: 12px;
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.34);
+  }
+  .turn-badge {
+    width: 44px; height: 44px; border-radius: 11px; flex-shrink: 0;
+    background: rgba(56, 189, 248, 0.18); border: 1.5px solid rgba(125, 211, 252, 0.55);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; font-weight: 700; color: #e0f2fe; transition: all 0.25s ease;
+  }
+  .turn-badge.arrived { background: rgba(52, 211, 153, 0.22); border-color: #34d399; color: #a7f3d0; }
+  .m-col { flex: 1; min-width: 0; }
+  .m-act { font-size: 19px; font-weight: 800; letter-spacing: 0.03em; color: #fff; line-height: 1.1; }
+  .m-sub { font-size: 12px; color: rgba(242,240,236,0.76); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-dist { font-size: 15px; font-weight: 700; color: #38bdf8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .m-dist.arrived { color: #34d399; }
+
+  .bottom-strip {
+    pointer-events: auto; align-self: center; margin-top: auto;
+    margin-bottom: max(16px, env(safe-area-inset-bottom));
+    width: calc(100% - 28px); max-width: 420px;
+    background: rgba(12, 14, 18, 0.80); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.36);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .bottom-strip.hidden-ui { opacity: 0; pointer-events: none; transform: translateY(16px); }
+  .prog-row { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: rgba(242,240,236,0.78); }
+  .prog-track { width: 100%; height: 3.5px; border-radius: 99px; background: rgba(255,255,255,0.14); overflow: hidden; }
+  .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #34d399); transition: width 0.14s linear; }
+  .btn-row { display: flex; gap: 6px; }
+  .btn {
+    flex: 1; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08);
+    color: #f2f0ec; border-radius: 9px; padding: 8px 6px; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; text-align: center; white-space: nowrap;
+  }
+  .btn.primary { background: #f2f0ec; border-color: #f2f0ec; color: #090b0f; }
+
+  #unhide-tap {
+    position: fixed; right: 12px; bottom: max(12px, env(safe-area-inset-bottom));
+    z-index: 15; width: 44px; height: 44px; border: none; background: transparent;
+    pointer-events: auto; display: none;
+  }
+  #unhide-tap.active { display: block; }
+</style>
+</head>
+<body>
+  <video id="cam" autoplay playsinline muted></video>
+  <canvas id="overlay"></canvas>
+
+  <div id="gate">
+    <div class="g-kicker">Namma Space · Live AR</div>
+    <div class="g-title">Path to Fire Extinguisher</div>
+    <div class="g-sub">Auto-guided floor path line: go straight, turn right, and arrive automatically when the fire extinguisher is in view.</div>
+    <button id="start-btn">Start AR</button>
+  </div>
+
+  <div class="hud">
+    <div class="top-box">
+      <div class="turn-badge" id="turn-icon">↑</div>
+      <div class="m-col">
+        <div class="m-act" id="act-text">GO STRAIGHT</div>
+        <div class="m-sub" id="sub-text">Follow the floor line straight ahead</div>
+      </div>
+      <div class="m-dist" id="dist-lbl">12.0 m</div>
+    </div>
+
+    <div class="bottom-strip" id="bottom-strip">
+      <div class="prog-row">
+        <span id="phase-lbl">Destination · Fire Extinguisher</span>
+        <span id="eta-lbl">12 sec</span>
+      </div>
+      <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+      <div class="btn-row">
+        <button class="btn primary" id="play-btn">❚❚ Pause</button>
+        <button class="btn" id="next-btn">Next Turn</button>
+        <button class="btn" id="reset-btn">Reset</button>
+        <button class="btn" id="hide-btn">Hide</button>
+      </div>
+    </div>
+  </div>
+  <button id="unhide-tap" aria-label="Show controls"></button>
+
+<script>
+(() => {
+  // Exact 3-stage auto route: Front (0 -> 5.5m) -> Right (5.5m -> 12.0m) -> Arrived (12.0m or red extinguisher detected)
+  const TOTAL_M = 12.0;
+  const TURN_AT = 5.5;
+  const DETECT_AFTER = 7.6; // Only enable red extinguisher vision check after turning right
+  const WALK_SPEED = 0.95;  // Smooth natural indoor walking pace (m/s)
+
+  let dist = 0;
+  let running = false;
+  let arrived = false;
+  let smoothBend = 0;       // 0 = straight ahead, +1 = smooth right curve
+  let lastTs = performance.now();
+  let redHits = 0;
+  let lastDetectTs = 0;
+
+  // Offscreen tiny canvas to detect red fire extinguisher cleanly in camera center
+  const detCv = document.createElement('canvas');
+  detCv.width = 64; detCv.height = 64;
+  const detCtx = detCv.getContext('2d', { willReadFrequently: true });
+
+  const camEl = document.getElementById('cam');
+  const cv = document.getElementById('overlay');
+  const ctx = cv.getContext('2d');
+
+  const checkRedExtinguisher = (ts) => {
+    if (arrived || dist < DETECT_AFTER || ts - lastDetectTs < 180) return;
+    lastDetectTs = ts;
+    if (!camEl.videoWidth || !camEl.videoHeight) return;
+    try {
+      // Crop center 50% of camera frame where user aims when facing the extinguisher
+      const sw = camEl.videoWidth * 0.5, sh = camEl.videoHeight * 0.55;
+      const sx = (camEl.videoWidth - sw) * 0.5, sy = (camEl.videoHeight - sh) * 0.45;
+      detCtx.drawImage(camEl, sx, sy, sw, sh, 0, 0, 64, 64);
+      const data = detCtx.getImageData(0, 0, 64, 64).data;
+      let redPx = 0;
+      const totalPx = 64 * 64;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        if (r > 130 && (r - g) > 52 && (r - b) > 52) redPx++;
+      }
+      if (redPx / totalPx > 0.022) {
+        redHits++;
+        if (redHits >= 3) {
+          dist = TOTAL_M;
+          arrived = true;
+          running = false;
+          document.getElementById('play-btn').textContent = '▶ Replay';
+        }
+      } else {
+        redHits = Math.max(0, redHits - 1);
+      }
+    } catch (_) {}
+  };
+
+  // Helper: draw a perspective-foreshortened glowing floor ribbon (NO arrows!)
+  const drawPerspectiveRibbon = (pts, baseHalfW, tipHalfW, fillStyle) => {
+    const left = [], right = [];
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1);
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      let tx = b.x - a.x, ty = b.y - a.y;
+      const l = Math.hypot(tx, ty) || 1;
+      tx /= l; ty /= l;
+      const nx = -ty, ny = tx;
+      // Perspective width narrows smoothly toward horizon
+      const hw = baseHalfW * Math.pow(1 - u, 1.35) + tipHalfW * u;
+      left.push({ x: pts[i].x - nx * hw, y: pts[i].y - ny * hw });
+      right.push({ x: pts[i].x + nx * hw, y: pts[i].y + ny * hw });
+    }
+    ctx.beginPath();
+    ctx.moveTo(left[0].x, left[0].y);
+    for (let i = 1; i < n; i++) ctx.lineTo(left[i].x, left[i].y);
+    for (let i = n - 1; i >= 0; i--) ctx.lineTo(right[i].x, right[i].y);
+    ctx.closePath();
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
+  };
+
+  const drawRoundRect = (x, y, w, h, r) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  };
+
+  const render = (ts) => {
+    const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+    lastTs = ts;
+
+    if (running && !arrived) {
+      dist = Math.min(TOTAL_M, dist + dt * WALK_SPEED);
+      if (dist >= TOTAL_M) {
+        arrived = true;
+        running = false;
+        document.getElementById('play-btn').textContent = '▶ Replay';
+      }
+      checkRedExtinguisher(ts);
+    }
+
+    const leftM = Math.max(0, TOTAL_M - dist);
+    const prog = Math.min(1, dist / TOTAL_M);
+
+    // Determine clean 3-stage state: GO STRAIGHT -> TURN RIGHT -> ARRIVED
+    let icon = '↑', act = 'GO STRAIGHT', sub = 'Follow the floor line straight ahead', targetBend = 0;
+    if (arrived || leftM < 0.25) {
+      icon = '✓'; act = 'ARRIVED'; sub = 'Fire Extinguisher ahead'; targetBend = 0;
+    } else if (dist >= TURN_AT) {
+      icon = '↱'; act = 'TURN RIGHT'; sub = 'Follow the line right to the Fire Extinguisher'; targetBend = 1.0;
+    } else if (TURN_AT - dist < 1.6) {
+      icon = '↑'; act = 'GO STRAIGHT'; sub = `Right turn ahead in ${(TURN_AT - dist).toFixed(1)} m`; targetBend = 0.28;
+    }
+
+    // Silky damped curve transition (zero jitter or flicker!)
+    smoothBend += (targetBend - smoothBend) * Math.min(1, dt * 3.8);
+
+    // Update top & bottom HUD
+    const badge = document.getElementById('turn-icon');
+    badge.textContent = icon;
+    badge.classList.toggle('arrived', arrived);
+    document.getElementById('act-text').textContent = act;
+    document.getElementById('sub-text').textContent = sub;
+    const dEl = document.getElementById('dist-lbl');
+    dEl.textContent = arrived ? '0.0 m' : `${leftM.toFixed(1)} m`;
+    dEl.classList.toggle('arrived', arrived);
+    document.getElementById('eta-lbl').textContent = arrived ? 'Arrived' : `${Math.max(1, Math.ceil(leftM / WALK_SPEED))} sec`;
+    document.getElementById('prog-fill').style.width = `${(prog * 100).toFixed(1)}%`;
+
+    // Resize overlay canvas cleanly
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const W = innerWidth, H = innerHeight;
+    if (cv.width !== Math.floor(W * dpr) || cv.height !== Math.floor(H * dpr)) {
+      cv.width = Math.floor(W * dpr); cv.height = Math.floor(H * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    if (!arrived) {
+      // Sample smooth floor curve from feet (bottom-center) into perspective distance
+      const x0 = W * 0.50, y0 = H * 0.88;
+      const cx = W * 0.50 + smoothBend * W * 0.05;
+      const cy = H * 0.64;
+      const x2 = W * 0.50 + smoothBend * W * 0.34;
+      const y2 = H * 0.49;
+
+      const pts = [];
+      const N = 28;
+      for (let i = 0; i < N; i++) {
+        const u = i / (N - 1), inv = 1 - u;
+        pts.push({
+          x: inv * inv * x0 + 2 * inv * u * cx + u * u * x2,
+          y: inv * inv * y0 + 2 * inv * u * cy + u * u * y2,
+        });
+      }
+
+      // 1. Soft atmospheric blue floor glow
+      const outerGrad = ctx.createLinearGradient(x0, y0, x2, y2);
+      outerGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.06)');
+      outerGrad.addColorStop(0.18, 'rgba(56, 189, 248, 0.34)');
+      outerGrad.addColorStop(0.85, 'rgba(56, 189, 248, 0.26)');
+      outerGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.04)');
+      drawPerspectiveRibbon(pts, 44, 11, outerGrad);
+
+      // 2. Clean solid AR path band
+      const midGrad = ctx.createLinearGradient(x0, y0, x2, y2);
+      midGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.15)');
+      midGrad.addColorStop(0.20, 'rgba(56, 189, 248, 0.72)');
+      midGrad.addColorStop(0.88, 'rgba(125, 211, 252, 0.82)');
+      midGrad.addColorStop(1.0, 'rgba(224, 242, 254, 0.20)');
+      drawPerspectiveRibbon(pts, 18, 4.5, midGrad);
+
+      // 3. Crisp bright inner guidance line
+      const coreGrad = ctx.createLinearGradient(x0, y0, x2, y2);
+      coreGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.18)');
+      coreGrad.addColorStop(0.22, 'rgba(240, 249, 255, 0.96)');
+      coreGrad.addColorStop(0.90, 'rgba(240, 249, 255, 0.92)');
+      coreGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.12)');
+      drawPerspectiveRibbon(pts, 5.5, 1.8, coreGrad);
+
+      // 4. Smooth glowing light wave gliding forward along the line (pure line motion, zero arrows!)
+      const waveU = (ts * 0.00075) % 1;
+      const idxA = Math.max(0, Math.floor((waveU - 0.14) * (N - 1)));
+      const idxB = Math.min(N - 1, Math.ceil((waveU + 0.14) * (N - 1)));
+      if (idxB > idxA + 1) {
+        const subPts = pts.slice(idxA, idxB + 1);
+        const pulseAlpha = Math.sin(waveU * Math.PI) * 0.85;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(subPts[0].x, subPts[0].y);
+        for (let i = 1; i < subPts.length; i++) ctx.lineTo(subPts[i].x, subPts[i].y);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${pulseAlpha.toFixed(3)})`;
+        ctx.lineWidth = Math.max(3, 12 * (1 - waveU * 0.65));
+        ctx.lineCap = 'round';
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 16;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 5. Subtle glowing destination dot at the end of the line
+      const endP = pts[pts.length - 1];
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(endP.x, endP.y, 13, 5.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(endP.x, endP.y, 6, 2.8, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // Arrived state: crisp emerald arrival beacon for Fire Extinguisher
+      const cx = W * 0.5, cy = H * 0.50 + Math.sin(ts * 0.004) * 4;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, 42 + Math.sin(ts * 0.005) * 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(52, 211, 153, 0.18)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+      ctx.fillStyle = '#34d399'; ctx.fill();
+      ctx.fillStyle = '#052e16'; ctx.font = '800 26px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('✓', cx, cy + 1);
+
+      ctx.font = '600 13px -apple-system, sans-serif';
+      const lbl = 'Fire Extinguisher · Arrived';
+      const bw = ctx.measureText(lbl).width + 24;
+      drawRoundRect(cx - bw / 2, cy + 38, bw, 28, 14);
+      ctx.fillStyle = 'rgba(12, 14, 18, 0.86)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#f2f0ec'; ctx.fillText(lbl, cx, cy + 52.5);
+      ctx.restore();
+    }
+
+    requestAnimationFrame(render);
+  };
+
+  // Start rear camera and immediately begin Auto Walk
+  const startAR = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      camEl.srcObject = stream;
+      await camEl.play().catch(() => {});
+      document.getElementById('gate').classList.add('hidden');
+      dist = 0; arrived = false; redHits = 0; running = true; lastTs = performance.now();
+      document.getElementById('play-btn').textContent = '❚❚ Pause';
+    } catch (_) {
+      alert('Camera permission blocked — allow Camera in Chrome site settings and refresh.');
+    }
+  };
+
+  document.getElementById('start-btn').onclick = startAR;
+  document.getElementById('play-btn').onclick = (e) => {
+    if (arrived) {
+      dist = 0; arrived = false; redHits = 0; running = true;
+      e.currentTarget.textContent = '❚❚ Pause';
+      return;
+    }
+    running = !running;
+    e.currentTarget.textContent = running ? '❚❚ Pause' : '▶ Resume';
+  };
+  document.getElementById('next-btn').onclick = () => {
+    if (dist < TURN_AT) { dist = TURN_AT; }
+    else { dist = TOTAL_M; arrived = true; running = false; document.getElementById('play-btn').textContent = '▶ Replay'; }
+  };
+  document.getElementById('reset-btn').onclick = () => {
+    dist = 0; arrived = false; redHits = 0; smoothBend = 0; running = true;
+    document.getElementById('play-btn').textContent = '❚❚ Pause';
+  };
+  const strip = document.getElementById('bottom-strip');
+  const unhide = document.getElementById('unhide-tap');
+  document.getElementById('hide-btn').onclick = () => {
+    strip.classList.add('hidden-ui');
+    unhide.classList.add('active');
+  };
+  unhide.onclick = () => {
+    strip.classList.remove('hidden-ui');
+    unhide.classList.remove('active');
+  };
+
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

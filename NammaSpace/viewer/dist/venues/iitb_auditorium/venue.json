@@ -1,0 +1,51 @@
+{
+  "id": "iitb_auditorium",
+  "name": "IITB AUDITORIUM",
+  "scale": 0.6047,
+  "scale_source": "eye_height_1.50m_flatdisc_floor",
+  "rotation": [
+    128.71,
+    81.52,
+    128.9
+  ],
+  "translation": [
+    0.0,
+    -0.307,
+    0.0
+  ],
+  "sog_rotation_euler": [
+    0.0,
+    0.0,
+    3.141593
+  ],
+  "sog_glb_align_err_m": 0.1087,
+  "floor_height": 0.075,
+  "seed_position": [
+    -6.037,
+    1.45,
+    -1.367
+  ],
+  "start_pose": {
+    "position": [
+      -6.037,
+      1.575,
+      -1.367
+    ],
+    "yaw": 0
+  },
+  "ar_origin": {
+    "poi_id": null,
+    "position": [
+      -6.037,
+      0.075,
+      -1.367
+    ],
+    "yaw": 0
+  },
+  "hero_look_at": [
+    5.346,
+    2.279,
+    9.375
+  ],
+  "hero_yaw_rad": -2.3272
+}

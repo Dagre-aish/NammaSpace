@@ -1,0 +1,393 @@
+/* NAMMA SPACE — Minimal Architectural Spatial UI (Compact 28px Chrome · Neutral Stone Palette · Bespoke Loader · Clean AR) */
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
+
+:root {
+  --surface: rgba(15, 16, 19, 0.58);
+  --surface-hi: rgba(15, 16, 19, 0.80);
+  --surface-solid: #0B0C0E;
+  --hairline: rgba(242, 240, 236, 0.13);
+  --hairline-hi: rgba(242, 240, 236, 0.30);
+  --ink: #F2F0EC;
+  --ink-muted: rgba(242, 240, 236, 0.64);
+  --stone: #D6CFC2;
+  --nav-accent: #3B82F6;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+}
+
+body, button, input, select {
+  font-family: var(--font-sans) !important;
+  -webkit-font-smoothing: antialiased;
+}
+canvas { touch-action: none; }
+[id*="zipnerf" i], [class*="zipnerf" i], .ns-dup-hidden { display: none !important; }
+
+/* ============================================================================
+   1. BESPOKE ARCHITECTURAL LOADING SCREEN (ZERO GENERIC AI GRADIENT BARS)
+   ============================================================================ */
+#loader, [id*="loader" i]:not(#ns-loader-overlay), [class*="loader-overlay" i] {
+  background: var(--surface-solid) !important;
+  background-image:
+    linear-gradient(to right, rgba(242, 240, 236, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(242, 240, 236, 0.03) 1px, transparent 1px) !important;
+  background-size: 64px 64px !important;
+  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.65s ease !important;
+}
+/* Strip heavy rounded card box & neon rainbow progress bars inside native loader */
+#loader > div, [id*="loader" i] > div {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  max-width: 440px !important;
+  padding: 24px !important;
+}
+#loader h1, #loader h2, [id*="loader" i] h1, [id*="loader" i] h2 {
+  font-family: var(--font-sans) !important;
+  font-weight: 500 !important;
+  font-size: 24px !important;
+  letter-spacing: 0.14em !important;
+  text-transform: uppercase !important;
+  color: var(--ink) !important;
+}
+/* Turn chunky cyan-orange progress bar into a razor-thin 1.5px architectural hairline */
+#loader [class*="bar" i], #loader [id*="bar" i], [id*="loader" i] [class*="progress" i] {
+  height: 2px !important;
+  border-radius: 0 !important;
+  background: rgba(242, 240, 236, 0.12) !important;
+  overflow: hidden !important;
+}
+#loader [class*="fill" i], #loader [id*="fill" i], [id*="loader" i] [class*="fill" i] {
+  background: var(--ink) !important;
+  height: 100% !important;
+  border-radius: 0 !important;
+  box-shadow: 0 0 12px rgba(242, 240, 236, 0.45) !important;
+}
+/* Hide cheesy pulsing green status dot & audio-equalizer bars */
+#loader [class*="dot" i], #loader [class*="eq" i], #loader [class*="bars" i], #loader svg {
+  opacity: 0.25 !important;
+  filter: grayscale(1) !important;
+}
+#loader p, #loader span, [id*="loader" i] p, [id*="loader" i] span {
+  font-family: var(--font-mono) !important;
+  font-size: 11px !important;
+  letter-spacing: 0.06em !important;
+  color: var(--ink-muted) !important;
+}
+
+/* Subtle architectural corner crosshairs shown during loading */
+#ns-load-frame {
+  position: fixed;
+  inset: 22px;
+  z-index: 99999;
+  pointer-events: none;
+  border: 1px solid rgba(242, 240, 236, 0.07);
+  transition: opacity 0.6s ease;
+}
+#ns-load-frame.done { opacity: 0; }
+#ns-load-frame::before, #ns-load-frame::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: rgba(242, 240, 236, 0.34);
+  border-style: solid;
+}
+#ns-load-frame::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; }
+#ns-load-frame::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
+
+/* ============================================================================
+   2. ULTRA-SLIM, COHESIVE NEUTRAL-GRAPHITE VIEWPORT UI (ZERO HEAVY BLOCKS)
+   ============================================================================ */
+header, nav {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  gap: 6px !important;
+  padding: 10px 14px !important;
+  transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+body.ns-wave-intro header,
+body.ns-wave-intro nav {
+  opacity: 0 !important;
+  transform: translateY(-12px) !important;
+}
+
+/* Cohesive neutral slate pills — slim 28px height, crisp 11px type, zero clashing colors */
+header button, nav button, header select, nav select,
+header input, nav input, .ns-top-pill {
+  height: 29px !important;
+  min-height: 29px !important;
+  padding: 0 11px !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--hairline) !important;
+  border-radius: 7px !important;
+  backdrop-filter: blur(14px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(120%) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.015em !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+}
+header button:hover, nav button:hover, .ns-top-pill:hover {
+  background: var(--surface-hi) !important;
+  border-color: var(--hairline-hi) !important;
+}
+header input, nav input {
+  width: clamp(160px, 20vw, 240px) !important;
+  cursor: text !important;
+  font-size: 11px !important;
+}
+input::placeholder { color: var(--ink-muted) !important; }
+
+/* Subtle single primary button (warm stone alabaster — never blinding white or neon) */
+.ns-top-pill.primary {
+  background: var(--ink) !important;
+  color: #0D0E11 !important;
+  border-color: var(--ink) !important;
+  font-weight: 600 !important;
+}
+.ns-top-pill.primary:hover { background: #FFFFFF !important; }
+.ns-top-pill.vr { color: var(--stone) !important; border-color: rgba(214, 207, 194, 0.32) !important; }
+
+/* Compact category chips & subtle brand badge */
+header [class*="dot" i], nav [class*="dot" i] {
+  background: var(--stone) !important;
+  box-shadow: none !important;
+  width: 6px !important;
+  height: 6px !important;
+}
+header [class*="brand" i], nav [class*="brand" i] {
+  background: var(--surface) !important;
+  border: 1px solid var(--hairline) !important;
+  border-radius: 7px !important;
+  padding: 2px 6px 2px 10px !important;
+  backdrop-filter: blur(14px) !important;
+}
+header [class*="chip" i], nav [class*="chip" i],
+header [class*="cat" i] button, nav [class*="cat" i] button {
+  height: 23px !important;
+  min-height: 23px !important;
+  font-size: 10.5px !important;
+  padding: 0 9px !important;
+  border-radius: 5px !important;
+}
+
+/* Slim, refined POI pins (compact 10.5px tags) */
+[class*="poi" i] {
+  border-radius: 5px !important;
+  border: 1px solid rgba(242, 240, 236, 0.20) !important;
+  background: rgba(14, 15, 18, 0.68) !important;
+  color: var(--ink) !important;
+  backdrop-filter: blur(8px) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em !important;
+  padding: 3px 8px !important;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.22) !important;
+  transition: opacity 0.35s ease !important;
+}
+body.ns-wave-intro [class*="poi" i] { opacity: 0 !important; }
+
+/* Compact Floor Map (less intrusive corner footprint) */
+.ns-native-minimap {
+  transform: scale(0.84) !important;
+  transform-origin: bottom right !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--hairline) !important;
+  background: var(--surface) !important;
+  backdrop-filter: blur(14px) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24) !important;
+  transition: opacity 0.35s ease !important;
+}
+
+/* Hide heavy bottom developer bar (+Tag / Calibrate / Paint Grid / Reset) unless Edit F2 is open */
+.ns-dev-bar-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(16px) !important;
+}
+
+/* COMPLETELY hide ALL native HUD elements while AR Live View or Zen Mode is active (zero collisions!) */
+body.ns-ar-active header,
+body.ns-ar-active nav,
+body.ns-ar-active .ns-native-minimap,
+body.ns-ar-active .ns-native-chrome,
+body.ns-ar-active [class*="poi" i],
+body.ns-zen-on header,
+body.ns-zen-on nav,
+body.ns-zen-on .ns-native-minimap,
+body.ns-zen-on .ns-native-chrome {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+/* Optical FPP Wave Ring Canvas */
+#ns-wave-fx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 935;
+  pointer-events: none;
+}
+
+/* Mobile-only compact bar & touch joystick */
+#ns-mob-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 960;
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--surface-hi);
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(16px);
+}
+#ns-touch-joy {
+  position: fixed;
+  left: 16px;
+  bottom: max(72px, calc(env(safe-area-inset-bottom) + 60px));
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: rgba(15, 16, 19, 0.42);
+  border: 1px solid var(--hairline-hi);
+  backdrop-filter: blur(10px);
+  z-index: 100004;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+#ns-touch-knob { width: 28px; height: 28px; border-radius: 50%; background: var(--ink); pointer-events: none; }
+@media (max-width: 900px) {
+  #ns-mob-bar { display: inline-flex; }
+  body.ns-ar-active #ns-mob-bar, body.ns-zen-on #ns-mob-bar { display: none !important; }
+  #ns-touch-joy.visible { display: flex; }
+}
+
+#ns-toast {
+  position: fixed;
+  left: 50%;
+  top: 56px;
+  transform: translateX(-50%) translateY(-6px);
+  z-index: 100010;
+  padding: 6px 13px;
+  border-radius: 7px;
+  background: var(--surface-hi);
+  border: 1px solid var(--hairline-hi);
+  backdrop-filter: blur(16px);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.2s ease;
+}
+#ns-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ============================================================================
+   3. CLEAN WASD AR ARROW OVERLAY (GO STRAIGHT -> TURN RIGHT -> TURN RIGHT -> ARRIVED)
+   ============================================================================ */
+body.ns-venue-floor canvas:first-of-type { filter: contrast(1.07) saturate(1.06); }
+
+#ns-ar-guide {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: none;
+  flex-direction: column;
+  pointer-events: none;
+  user-select: none;
+}
+#ns-ar-guide.open { display: flex; }
+
+#ns-ar-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ns-ag-top {
+  position: relative;
+  z-index: 4;
+  pointer-events: auto;
+  align-self: center;
+  margin: max(16px, env(safe-area-inset-top)) 14px 0;
+  width: min(440px, calc(100% - 28px));
+  background: rgba(12, 14, 18, 0.84);
+  border: 1px solid rgba(242, 240, 236, 0.20);
+  border-radius: 13px;
+  padding: 11px 15px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
+}
+.ns-ag-icon {
+  width: 44px; height: 44px; border-radius: 10px; flex-shrink: 0;
+  background: rgba(56, 189, 248, 0.20); border: 1.5px solid rgba(125, 211, 252, 0.58);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 24px; font-weight: 700; color: #e0f2fe;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.ns-ag-icon.done {
+  background: rgba(52, 211, 153, 0.22);
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #6ee7b7;
+}
+.ns-ag-copy { flex: 1; min-width: 0; }
+.ns-ag-act { font-size: 18px; font-weight: 700; letter-spacing: 0.04em; color: #f8fafc; line-height: 1.12; }
+.ns-ag-sub { font-size: 11.5px; color: rgba(242, 240, 236, 0.76); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ns-ag-dist { font-family: 'IBM Plex Mono', monospace; font-size: 14.5px; font-weight: 600; color: #38bdf8; white-space: nowrap; }
+
+.ns-ag-bar {
+  position: relative;
+  z-index: 4;
+  pointer-events: auto;
+  align-self: center;
+  margin-top: auto;
+  margin-bottom: max(18px, env(safe-area-inset-bottom));
+  background: rgba(12, 14, 18, 0.80);
+  border: 1px solid rgba(242, 240, 236, 0.18);
+  border-radius: 10px;
+  padding: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+  transition: opacity 0.2s ease;
+}
+.ns-ag-bar.hidden-bar { opacity: 0; pointer-events: none; }
+.ns-ag-btn {
+  appearance: none;
+  border: 1px solid rgba(242, 240, 236, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f2f0ec;
+  border-radius: 7px;
+  padding: 6px 11px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ns-ag-btn:hover { background: rgba(255, 255, 255, 0.16); }
+.ns-ag-btn.active { background: #38bdf8; color: #082f49; border-color: #7dd3fc; }

@@ -1,0 +1,178 @@
+:root {
+  --ns-obsidian: rgba(10, 12, 18, 0.74);
+  --ns-obsidian-strong: rgba(10, 12, 18, 0.88);
+  --ns-border: rgba(244, 241, 234, 0.13);
+  --ns-border-gold: rgba(226, 168, 87, 0.42);
+  --ns-text: #F4F1EA;
+  --ns-muted: #9FA6B8;
+  --ns-gold: #E2A857;
+  --ns-gold-soft: rgba(226, 168, 87, 0.16);
+  --ns-cyan: #38BDF8;
+  --ns-cyan-soft: rgba(56, 189, 248, 0.16);
+  --ns-font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --ns-font-ui: 'Inter', system-ui, -apple-system, sans-serif;
+  --ns-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+html, body {
+  font-family: var(--ns-font-ui) !important;
+  color: var(--ns-text) !important;
+  background-color: #08090D !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Harmonize existing Namma Space top bar, pills, inputs & minimap without altering layout flow */
+button, input, select {
+  font-family: var(--ns-font-ui) !important;
+}
+
+input[type="text"], input[type="search"] {
+  background: var(--ns-obsidian) !important;
+  color: var(--ns-text) !important;
+  border: 1px solid var(--ns-border) !important;
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+input[type="text"]:focus, input[type="search"]:focus {
+  border-color: var(--ns-cyan) !important;
+  box-shadow: 0 0 0 3px var(--ns-cyan-soft) !important;
+  outline: none !important;
+}
+
+/* Luminous Auditorium Wave Dock */
+#ns-wave-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px 8px 14px;
+  border-radius: 999px;
+  background: var(--ns-obsidian-strong);
+  border: 1px solid var(--ns-border);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  transition: opacity 0.28s ease, transform 0.28s ease, border-color 0.25s ease;
+  user-select: none;
+}
+
+#ns-wave-dock:hover {
+  border-color: var(--ns-border-gold);
+}
+
+#ns-wave-dock.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(16px);
+}
+
+.ns-wave-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 12px;
+  border-right: 1px solid var(--ns-border);
+}
+
+.ns-wave-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ns-gold);
+  box-shadow: 0 0 12px var(--ns-gold);
+  animation: nsPulseDot 2.4s ease-in-out infinite;
+}
+
+@keyframes nsPulseDot {
+  0%, 100% { transform: scale(1); opacity: 0.95; }
+  50% { transform: scale(1.28); opacity: 0.55; }
+}
+
+.ns-wave-title {
+  font-family: var(--ns-font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ns-text);
+  white-space: nowrap;
+}
+
+#ns-wave-canvas {
+  width: 128px;
+  height: 28px;
+  display: block;
+}
+
+.ns-wave-venues {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--ns-border);
+}
+
+.ns-venue-btn {
+  font-family: var(--ns-font-ui) !important;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--ns-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.ns-venue-btn:hover {
+  color: var(--ns-text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ns-venue-btn.active {
+  color: #0B0D12;
+  background: linear-gradient(135deg, #F0BE73 0%, #D99442 100%);
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgba(226, 168, 87, 0.35);
+}
+
+.ns-wave-meta {
+  font-family: var(--ns-font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--ns-cyan);
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--ns-cyan-soft);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  white-space: nowrap;
+}
+
+/* Subtle bottom-edge ambient wave hairline */
+#ns-wave-aura {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  z-index: 8999;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(226, 168, 87, 0.55) 35%, rgba(56, 189, 248, 0.65) 65%, transparent 100%);
+  opacity: 0.7;
+}
+
+@media (max-width: 780px) {
+  .ns-wave-brand, .ns-wave-meta { display: none; }
+  #ns-wave-canvas { width: 84px; }
+}
