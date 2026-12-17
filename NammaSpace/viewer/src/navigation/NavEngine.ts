@@ -197,11 +197,35 @@ export class NavEngine {
     } catch { /* fallback */ }
 
     const b = collision.getBounds();
-    const minX = b.min.x - 0.5, minZ = b.min.z - 0.5;
-    const spanX = Math.max(4, b.max.x - b.min.x + 1), spanZ = Math.max(4, b.max.z - b.min.z + 1);
-    const cellSize = Number(Math.max(0.16, Math.max(spanX, spanZ) / 100).toFixed(3));
-    const width = Math.ceil(spanX / cellSize), height = Math.ceil(spanZ / cellSize);
-    this.grid = { cellSize, originX: minX, originZ: minZ, floorY, width, height, agentRadius: 0.14, cells: new Array(width * height).fill(0) };
+    this.seedOpenFloor(b, floorY);
+  }
+
+  public seedOpenFloor(bounds: THREE.Box3, floorY: number): void {
+    this.preferGridOverride = false;
+    this.recast.dispose();
+    this.clearPathVisual();
+    this.clearDynamicObstacles(false);
+    const cx = Number.isFinite(bounds.min.x) && Number.isFinite(bounds.max.x) ? (bounds.min.x + bounds.max.x) * 0.5 : 0;
+    const cz = Number.isFinite(bounds.min.z) && Number.isFinite(bounds.max.z) ? (bounds.min.z + bounds.max.z) * 0.5 : 0;
+    const rawSpanX = Number.isFinite(bounds.max.x - bounds.min.x) ? bounds.max.x - bounds.min.x + 4 : 16;
+    const rawSpanZ = Number.isFinite(bounds.max.z - bounds.min.z) ? bounds.max.z - bounds.min.z + 4 : 16;
+    const spanX = Math.max(16, Math.min(80, rawSpanX));
+    const spanZ = Math.max(16, Math.min(80, rawSpanZ));
+    const minX = cx - spanX * 0.5;
+    const minZ = cz - spanZ * 0.5;
+    const cellSize = Number(Math.max(0.22, Math.max(spanX, spanZ) / 64).toFixed(3));
+    const width = Math.max(16, Math.ceil(spanX / cellSize));
+    const height = Math.max(16, Math.ceil(spanZ / cellSize));
+    this.grid = {
+      cellSize,
+      originX: minX,
+      originZ: minZ,
+      floorY,
+      width,
+      height,
+      agentRadius: 0.14,
+      cells: new Array(width * height).fill(0),
+    };
     this.rebuildInflated();
     this.onGridChanged?.();
   }

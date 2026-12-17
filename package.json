@@ -1,0 +1,13 @@
+{
+  "name": "namma-space-workspace",
+  "private": true,
+  "workspaces": [
+    "NammaSpace/viewer"
+  ],
+  "scripts": {
+    "dev": "npm --prefix NammaSpace/viewer run dev",
+    "build": "npm --prefix NammaSpace/viewer run build",
+    "preview": "npm --prefix NammaSpace/viewer run preview",
+    "lint": "npm --prefix NammaSpace/viewer run lint"
+  }
+}

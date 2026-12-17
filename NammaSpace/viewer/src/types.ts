@@ -1,4 +1,11 @@
-export interface VenueManifestItem { id: string; name: string; }
+export interface VenueManifestItem {
+  id: string;
+  name: string;
+  spawn?: {
+    position: [number, number, number];
+    target?: [number, number, number];
+  };
+}
 
 export interface VenueConfig {
   id: string;

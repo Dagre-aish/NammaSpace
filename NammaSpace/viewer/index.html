@@ -77,11 +77,12 @@
 
       <!-- Zone 3: Mode & Tool Controls -->
       <div class="actions-row">
-        <button id="btn-mode" class="glass-btn gold">Walk Mode</button>
-        <button id="btn-places" class="glass-btn">Places</button>
-        <button id="btn-ar" class="glass-btn">Mobile AR</button>
-        <button id="btn-edit" class="glass-btn">Edit <kbd>F2</kbd></button>
-        <button id="btn-zen" class="glass-btn" title="Zen Mode (Z)">Zen</button>
+        <button id="btn-mode" class="glass-btn gold" type="button">Walk Mode</button>
+        <button id="btn-splats" class="glass-btn cyan" type="button">Splats</button>
+        <button id="btn-places" class="glass-btn" type="button">Places</button>
+        <button id="btn-ar" class="glass-btn" type="button">Mobile AR</button>
+        <button id="btn-edit" class="glass-btn" type="button">Edit <kbd>F2</kbd></button>
+        <button id="btn-zen" class="glass-btn" type="button" title="Zen Mode (Z)">Zen</button>
       </div>
     </header>
 
@@ -148,13 +149,91 @@
     <aside id="places-drawer" class="glass-panel places-drawer hidden">
       <div class="drawer-head">
         <span>LANDMARKS &amp; POIS</span>
-        <button id="btn-close-places" class="icon-btn" title="Close">×</button>
+        <button id="btn-close-places" class="icon-btn" type="button" title="Close">×</button>
       </div>
       <div id="places-list" class="places-list"></div>
     </aside>
 
-    <!-- 3D Projected POI Labels Layer -->
+    <!-- Local Multi-Splat Upload & Room Switcher Drawer -->
+    <aside id="splats-drawer" class="glass-panel splats-drawer hidden" aria-label="Splats Manager">
+      <div class="drawer-head">
+        <span>MULTI-SPLAT ROOMS</span>
+        <button id="btn-close-splats" class="icon-btn" type="button" title="Close">×</button>
+      </div>
+      <label id="splat-dropzone" class="splat-dropzone" for="splat-file-input">
+        <input
+          id="splat-file-input"
+          type="file"
+          multiple
+          accept=".ply,.sog,.splat,.spz,.ksplat,.rad"
+          class="sr-only-input"
+        />
+        <span class="splat-drop-title">+ Upload 2+ Splat Files</span>
+        <span class="splat-drop-sub">.ply &middot; .sog &middot; .splat &middot; .spz &middot; .rad (drop or browse)</span>
+      </label>
+      <div class="splat-section-lbl">LOADED SPLATS (<span id="splat-count">0</span>)</div>
+      <div id="splats-list" class="places-list"></div>
+      <button id="btn-return-entry" class="glass-btn gold hidden" type="button">Return to Entry Point</button>
+      <div class="splat-section-lbl">TELEPORT PORTALS HERE (<span id="splat-portal-count">0</span>)</div>
+      <div id="splat-portals-list" class="places-list"></div>
+      <p class="hint">Hold <kbd>Ctrl</kbd> + Left-Click anywhere in 3D to drop a teleport portal, type a name, and press <kbd>Enter</kbd>.</p>
+    </aside>
+
+    <!-- 3D Projected POI & Teleport Portal Labels Layers -->
     <div id="poi-labels-layer"></div>
+    <div id="portal-labels-layer"></div>
+
+    <!-- Hidden-by-default Ctrl+Left-Click Teleport Portal Popover -->
+    <form id="teleport-popover" class="glass-panel teleport-popover hidden" aria-label="Create Teleport Portal" novalidate>
+      <div class="drawer-head">
+        <span>TELEPORT PORTAL</span>
+        <span id="teleport-coords" class="mono teleport-coords">0.0, 0.0, 0.0</span>
+        <button id="btn-close-teleport" class="icon-btn" type="button" title="Cancel (Esc)">×</button>
+      </div>
+      <label class="field-lbl">
+        <span>Portal Name</span>
+        <input
+          id="teleport-name-input"
+          type="text"
+          placeholder="Name this spot (e.g. Auditorium)…"
+          autocomplete="off"
+        />
+      </label>
+      <div id="teleport-error" class="teleport-error hidden">Enter a portal name first.</div>
+      <label class="field-lbl">
+        <span>Destination Splat</span>
+        <select id="teleport-target-select"></select>
+      </label>
+      <label class="field-lbl">
+        <span>Destination Spawn</span>
+        <select id="teleport-spawn-mode">
+          <option value="auto">Auto (Return to Entry Point)</option>
+          <option value="custom">Custom Coordinates (X, Y, Z)</option>
+          <option value="default">Destination Room Default</option>
+        </select>
+      </label>
+      <div id="teleport-custom-spawn" class="teleport-custom-grid hidden">
+        <label class="field-lbl">
+          <span>Spawn X</span>
+          <input id="teleport-spawn-x" type="number" step="any" value="0" />
+        </label>
+        <label class="field-lbl">
+          <span>Spawn Y</span>
+          <input id="teleport-spawn-y" type="number" step="any" value="0" />
+        </label>
+        <label class="field-lbl">
+          <span>Spawn Z</span>
+          <input id="teleport-spawn-z" type="number" step="any" value="0" />
+        </label>
+      </div>
+      <div class="teleport-actions">
+        <span class="hint"><kbd>Enter</kbd> to save &middot; <kbd>Esc</kbd> cancel</span>
+        <div class="teleport-btns">
+          <button id="btn-cancel-teleport" class="glass-btn" type="button">Cancel</button>
+          <button id="btn-save-teleport" class="glass-btn cyan" type="submit">Save</button>
+        </div>
+      </div>
+    </form>
 
     <!-- Bottom-Left Controls Help Button -->
     <button id="btn-help" class="glass-pill help-fab" title="Keyboard & Mouse Controls (?)">?</button>

@@ -10,6 +10,34 @@ import { PoiManager, drawMinimap } from "./tools/PoiAndMinimap";
 import { ArNavigator } from "./ar/ArNavigator";
 import { HonestMetricCalibrator, exportGeoJSON, exportIMDF, exportIndoorGML } from "./tools/CalibrationAndExports";
 import { isSupabaseConfigured } from "./cloud/SupabasePoiSync";
+import {
+  SPLAT_ORIENTATIONS,
+  addTeleportPortal,
+  computeSuppressedOnSpawn,
+  createEntryHistory,
+  detectSplatFormat,
+  findTriggeredPortal,
+  getActiveReturnEntry,
+  getPortalsForSplat,
+  getSelectableTargetRooms,
+  loadAllPortals,
+  makeUploadedSplatId,
+  normalizeYaw,
+  pickDefaultTargetSplatId,
+  recordEntryPose,
+  removeTeleportPortal,
+  resolvePortalSpawn,
+  resolveRayPickFallback,
+  stripSplatExtension,
+  updateSuppressedPortals,
+  type PortalSpawnMode,
+  type ResolvedSpawnPose,
+  type SplatRoomEntry,
+  type TeleportPortal,
+} from "./portals/PortalStore";
+import { PortalWorld } from "./portals/PortalWorld";
+
+(window as any).__NAMMA_SPA_NAV = true;
 
 // __NAMMA_POI_ISOLATION: Clear legacy un-scoped POI caches once & enforce strict per-venue pois.json
 try {
@@ -90,8 +118,28 @@ let yaw = 0, pitch = 0;
 const eyeHeight = 1.55;
 const feetPos = new THREE.Vector3(0, 0, 0);
 const keys = new Set<string>();
-let isDragging = false, lastX = 0, lastY = 0;
+let isDragging = false, lastX = 0, lastY = 0, downX = 0, downY = 0;
 let brushVal: 0 | 1 = 0, isPaintingGrid = false;
+
+const builtinRooms: SplatRoomEntry[] = [];
+const uploadedRooms: SplatRoomEntry[] = [];
+const getAllRooms = (): SplatRoomEntry[] => [...builtinRooms, ...uploadedRooms];
+const getRoomName = (id: string): string => getAllRooms().find((r) => r.id === id)?.name ?? id;
+
+let activePortals: TeleportPortal[] = [];
+let entryHistory = createEntryHistory();
+let suppressedPortalIds = new Set<string>();
+let activeSpawnOverride: ResolvedSpawnPose | null = null;
+let teleportCooldownUntilMs = 0;
+let pendingPortalPos: [number, number, number] | null = null;
+let isTransitioningSplat = false;
+const portalRaycaster = new THREE.Raycaster();
+const portalWorld = new PortalWorld(
+  scene,
+  $("portal-labels-layer"),
+  (portal) => { void activateTeleportPortal(portal); },
+  getRoomName,
+);
 
 let toastTimer: number | null = null;
 function showToast(msg: string, ms = 2800): void {
@@ -184,19 +232,21 @@ function populateArSelects(): void {
 }
 
 function renderCategoriesAndPlaces(): void {
-  const cats = ["All", ...Array.from(new Set(poiManager.pois.map((p) => p.category)))];
   const chips = $("category-chips");
   chips.innerHTML = "";
-  for (const c of cats) {
-    const b = document.createElement("button");
-    b.className = `chip${c === activeCategory ? " active" : ""}`;
-    b.textContent = c;
-    b.onclick = () => {
-      activeCategory = c;
-      renderCategoriesAndPlaces();
-      applyCategoryFilterTo3DPins();
-    };
-    chips.appendChild(b);
+  if (poiManager.pois.length > 0) {
+    const cats = ["All", ...Array.from(new Set(poiManager.pois.map((p) => p.category)))];
+    for (const c of cats) {
+      const b = document.createElement("button");
+      b.className = `chip${c === activeCategory ? " active" : ""}`;
+      b.textContent = c;
+      b.onclick = () => {
+        activeCategory = c;
+        renderCategoriesAndPlaces();
+        applyCategoryFilterTo3DPins();
+      };
+      chips.appendChild(b);
+    }
   }
 
   const list = $("places-list");
@@ -251,16 +301,394 @@ async function openQrModal(fromId = "", toId = "", arFlag = true): Promise<void>
   $("qr-modal").classList.remove("hidden");
 }
 
-async function loadVenue(venueId: string): Promise<void> {
+function syncRoomSelectors(): void {
+  const select = $<HTMLSelectElement>("venue-select");
+  const rooms = getAllRooms();
+  select.innerHTML = "";
+  for (const r of rooms) {
+    const opt = document.createElement("option");
+    opt.value = r.id;
+    opt.textContent = r.isUploaded ? `${r.name} (Local)` : r.name;
+    if (r.isUploaded) opt.dataset.uploaded = "1";
+    select.appendChild(opt);
+  }
+  if (rooms.some((r) => r.id === currentVenue.id)) {
+    select.value = currentVenue.id;
+  }
+
+  const countEl = document.getElementById("splat-count");
+  if (countEl) countEl.textContent = String(rooms.length);
+
+  const splatsList = document.getElementById("splats-list");
+  if (splatsList) {
+    splatsList.innerHTML = "";
+    for (const r of rooms) {
+      const row = document.createElement("div");
+      const isActive = r.id === currentVenue.id;
+      row.className = `place-row${isActive ? " splat-row-active" : ""}`;
+      const extLabel = r.isUploaded ? (r.fileExt || "SPLAT").toUpperCase() : "VENUE";
+      const info = document.createElement("div");
+      info.innerHTML = `<div class="place-name"></div><div class="place-sub"></div>`;
+      (info.querySelector(".place-name") as HTMLElement).textContent = r.name;
+      (info.querySelector(".place-sub") as HTMLElement).textContent = `${extLabel}${isActive ? " · ACTIVE" : ""}`;
+
+      const acts = document.createElement("div");
+      acts.className = "place-acts";
+
+      if (r.isUploaded) {
+        const flipBtn = document.createElement("button");
+        flipBtn.type = "button";
+        flipBtn.className = "mini-btn";
+        flipBtn.textContent = r.orientation === "yup" ? "0°" : "180°";
+        flipBtn.title = "Toggle upright orientation (COLMAP 180° vs Y-Up 0°)";
+        flipBtn.onclick = (e) => {
+          e.stopPropagation();
+          r.orientation = r.orientation === "yup" ? "colmap" : "yup";
+          if (r.id === currentVenue.id && splatMesh) {
+            const eu = SPLAT_ORIENTATIONS[r.orientation].euler;
+            splatMesh.rotation.set(eu[0], eu[1], eu[2]);
+            showToast(`Orientation: ${SPLAT_ORIENTATIONS[r.orientation].label}`);
+          }
+          syncRoomSelectors();
+        };
+
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "icon-btn";
+        rmBtn.textContent = "×";
+        rmBtn.title = `Remove ${r.name}`;
+        rmBtn.setAttribute("aria-label", `Remove ${r.name}`);
+        rmBtn.onclick = (e) => {
+          e.stopPropagation();
+          const idx = uploadedRooms.findIndex((x) => x.id === r.id);
+          if (idx >= 0) {
+            if (r.objectUrl) URL.revokeObjectURL(r.objectUrl);
+            uploadedRooms.splice(idx, 1);
+            if (r.id === currentVenue.id) {
+              const fallback = getAllRooms()[0];
+              if (fallback) void loadVenue(fallback.id);
+            } else {
+              syncRoomSelectors();
+            }
+          }
+        };
+        acts.append(flipBtn, rmBtn);
+      }
+
+      row.append(info, acts);
+      row.onclick = () => {
+        if (r.id !== currentVenue.id) void loadVenue(r.id);
+      };
+      splatsList.appendChild(row);
+    }
+  }
+
+  const retBtn = document.getElementById("btn-return-entry") as HTMLButtonElement | null;
+  if (retBtn) {
+    const activeReturn = getActiveReturnEntry(entryHistory, currentVenue.id);
+    if (activeReturn && getAllRooms().some((r) => r.id === activeReturn.fromSplatId)) {
+      retBtn.textContent = `↩ Exit to ${getRoomName(activeReturn.fromSplatId)} (Entry Point)`;
+      retBtn.classList.remove("hidden");
+      retBtn.onclick = () => {
+        if (isTransitioningSplat) return;
+        isTransitioningSplat = true;
+        teleportCooldownUntilMs = performance.now() + 2500;
+        const backSpawn: ResolvedSpawnPose = {
+          position: [...activeReturn.position],
+          yaw: normalizeYaw(activeReturn.yaw + Math.PI),
+          reason: "entry-return",
+        };
+        void loadVenue(activeReturn.fromSplatId, backSpawn)
+          .then(() => {
+            try { (window as any).__NAMMA_BRIDGE?.triggerFppWave?.(); } catch { /* ignore */ }
+            showToast(`Returned to entry point in ${getRoomName(activeReturn.fromSplatId)}`);
+          })
+          .finally(() => {
+            isTransitioningSplat = false;
+          });
+      };
+    } else {
+      retBtn.classList.add("hidden");
+      retBtn.onclick = null;
+    }
+  }
+
+  const pCountEl = document.getElementById("splat-portal-count");
+  if (pCountEl) pCountEl.textContent = String(activePortals.length);
+  const pList = document.getElementById("splat-portals-list");
+  if (pList) {
+    pList.innerHTML = "";
+    if (activePortals.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "hint";
+      empty.textContent = "No portals here yet.";
+      pList.appendChild(empty);
+    } else {
+      for (const p of activePortals) {
+        const row = document.createElement("div");
+        row.className = "place-row";
+        const info = document.createElement("div");
+        info.innerHTML = `<div class="place-name"></div><div class="place-sub"></div>`;
+        (info.querySelector(".place-name") as HTMLElement).textContent = p.name;
+        const modeTag = p.spawnMode === "custom" ? " · Custom" : p.spawnMode === "default" ? " · Default" : "";
+        (info.querySelector(".place-sub") as HTMLElement).textContent = `→ ${getRoomName(p.targetSplatId)}${modeTag}`;
+
+        const acts = document.createElement("div");
+        acts.className = "place-acts";
+
+        const goBtn = document.createElement("button");
+        goBtn.type = "button";
+        goBtn.className = "mini-btn";
+        goBtn.textContent = "Go";
+        goBtn.setAttribute("aria-label", `Teleport via ${p.name}`);
+        goBtn.onclick = (e) => {
+          e.stopPropagation();
+          void activateTeleportPortal(p);
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "icon-btn";
+        delBtn.textContent = "×";
+        delBtn.setAttribute("aria-label", `Delete portal ${p.name}`);
+        delBtn.onclick = (e) => {
+          e.stopPropagation();
+          removeTeleportPortal(localStorage, p.id);
+          refreshActivePortals();
+          showToast(`Removed portal "${p.name}"`);
+        };
+        acts.append(goBtn, delBtn);
+        row.append(info, acts);
+        row.onclick = () => void activateTeleportPortal(p);
+        pList.appendChild(row);
+      }
+    }
+  }
+}
+
+function refreshActivePortals(): void {
+  const all = loadAllPortals(localStorage);
+  activePortals = getPortalsForSplat(all, currentVenue.id);
+  portalWorld.setPortals(activePortals);
+  syncRoomSelectors();
+}
+
+function closeTeleportPopover(): void {
+  $("teleport-popover").classList.add("hidden");
+  $("teleport-error").classList.add("hidden");
+  pendingPortalPos = null;
+  portalWorld.hidePreview();
+}
+
+function openTeleportPopover(clientX: number, clientY: number, pos: [number, number, number]): void {
+  pendingPortalPos = pos;
+  portalWorld.showPreview(pos);
+
+  const pop = $("teleport-popover");
+  $("teleport-coords").textContent = `${pos[0].toFixed(1)}, ${pos[1].toFixed(1)}, ${pos[2].toFixed(1)}`;
+  $("teleport-error").classList.add("hidden");
+
+  const targetSel = $<HTMLSelectElement>("teleport-target-select");
+  const selectableRooms = getSelectableTargetRooms(currentVenue.id, getAllRooms());
+  targetSel.innerHTML = "";
+  for (const r of selectableRooms) {
+    const opt = document.createElement("option");
+    opt.value = r.id;
+    const tags: string[] = [];
+    if (r.isUploaded) tags.push("Local");
+    if (r.isCurrent) tags.push("Current");
+    opt.textContent = tags.length > 0 ? `${r.name} (${tags.join(" · ")})` : r.name;
+    targetSel.appendChild(opt);
+  }
+  const defId = pickDefaultTargetSplatId(currentVenue.id, getAllRooms());
+  if (defId) targetSel.value = defId;
+
+  const spawnModeSel = $<HTMLSelectElement>("teleport-spawn-mode");
+  spawnModeSel.value = "auto";
+  $("teleport-custom-spawn").classList.add("hidden");
+  $<HTMLInputElement>("teleport-spawn-x").value = String(+feetPos.x.toFixed(2));
+  $<HTMLInputElement>("teleport-spawn-y").value = String(+feetPos.y.toFixed(2));
+  $<HTMLInputElement>("teleport-spawn-z").value = String(+feetPos.z.toFixed(2));
+
+  const input = $<HTMLInputElement>("teleport-name-input");
+  input.value = "";
+
+  const left = Math.max(12, Math.min(window.innerWidth - 324, clientX + 12));
+  const top = Math.max(64, Math.min(window.innerHeight - 330, clientY + 12));
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+  pop.classList.remove("hidden");
+
+  window.requestAnimationFrame(() => {
+    input.focus();
+  });
+}
+
+function pickTeleportWorldPos(ndc: THREE.Vector2): [number, number, number] {
+  if (collision.hasCollider()) {
+    const colMesh = collision.getColliderMesh();
+    if (colMesh) {
+      portalRaycaster.setFromCamera(ndc, camera);
+      const colHits = portalRaycaster.intersectObject(colMesh, false);
+      if (colHits.length > 0) {
+        const pt = colHits[0].point;
+        return [+pt.x.toFixed(3), +pt.y.toFixed(3), +pt.z.toFixed(3)];
+      }
+    }
+  }
+  if (splatMesh && splatMesh.isInitialized) {
+    try {
+      portalRaycaster.setFromCamera(ndc, camera);
+      const splatHits = portalRaycaster.intersectObject(splatMesh, false);
+      if (splatHits.length > 0 && splatHits[0].point) {
+        const pt = splatHits[0].point;
+        if (Number.isFinite(pt.x) && Number.isFinite(pt.y) && Number.isFinite(pt.z)) {
+          return [+pt.x.toFixed(3), +pt.y.toFixed(3), +pt.z.toFixed(3)];
+        }
+      }
+    } catch { /* fallback below */ }
+  }
+  portalRaycaster.setFromCamera(ndc, camera);
+  return resolveRayPickFallback(
+    portalRaycaster.ray.origin,
+    portalRaycaster.ray.direction,
+    currentVenue.floor_height,
+  );
+}
+
+async function activateTeleportPortal(portal: TeleportPortal): Promise<void> {
+  if (isTransitioningSplat) return;
+  const targetRoom = getAllRooms().find((r) => r.id === portal.targetSplatId);
+  if (!targetRoom) {
+    showToast(`Upload "${portal.targetSplatId}" in Splats to teleport there.`, 3800);
+    $("splats-drawer").classList.remove("hidden");
+    return;
+  }
+
+  const allPortals = loadAllPortals(localStorage);
+  const resolvedSpawn = resolvePortalSpawn({
+    portal,
+    allPortals,
+    entryHistory,
+    targetDefaultFloorY: targetRoom.floorY,
+  });
+
+  isTransitioningSplat = true;
+  teleportCooldownUntilMs = performance.now() + 2500;
+  closeTeleportPopover();
+
+  try {
+    // Intra-room jump when linking within the same splat
+    if (targetRoom.id === currentVenue.id) {
+      const dest = resolvedSpawn?.position ?? portal.position;
+      feetPos.set(dest[0], dest[1], dest[2]);
+      currentVenue.floor_height = dest[1];
+      if (typeof resolvedSpawn?.yaw === "number") yaw = resolvedSpawn.yaw;
+      pitch = 0;
+      camera.position.set(feetPos.x, feetPos.y + eyeHeight, feetPos.z);
+      euler.set(pitch, yaw, 0, "YXZ");
+      camera.quaternion.setFromEuler(euler);
+      suppressedPortalIds = computeSuppressedOnSpawn(activePortals, feetPos);
+      try { (window as any).__NAMMA_BRIDGE?.triggerFppWave?.(); } catch { /* ignore */ }
+      showToast(`Teleported within ${targetRoom.name} via "${portal.name}"`);
+      return;
+    }
+
+    // Record exact standing entry pose in the source room before entering targetRoom
+    entryHistory = recordEntryPose(entryHistory, {
+      fromSplatId: currentVenue.id,
+      toSplatId: targetRoom.id,
+      entryPortalId: portal.id,
+      position: [feetPos.x, feetPos.y, feetPos.z],
+      yaw,
+      recordedAt: Date.now(),
+    });
+
+    await loadVenue(targetRoom.id, resolvedSpawn);
+    try { (window as any).__NAMMA_BRIDGE?.triggerFppWave?.(); } catch { /* ignore */ }
+
+    if (resolvedSpawn?.reason === "entry-return" || resolvedSpawn?.reason === "last-room-pose") {
+      showToast(`Returned to entry point in ${targetRoom.name}`);
+    } else if (resolvedSpawn?.reason === "reciprocal-portal") {
+      showToast(`Returned to ${targetRoom.name} entrance`);
+    } else if (resolvedSpawn?.reason === "custom") {
+      showToast(`Teleported to ${targetRoom.name} via "${portal.name}"`);
+    } else {
+      showToast(`Teleported to ${targetRoom.name} via "${portal.name}"`);
+    }
+  } finally {
+    isTransitioningSplat = false;
+  }
+}
+
+async function handleUploadedSplatFiles(files: FileList | File[]): Promise<void> {
+  const list = Array.from(files);
+  if (list.length === 0) return;
+
+  const added: SplatRoomEntry[] = [];
+  const rejected: string[] = [];
+
+  for (const file of list) {
+    const fmt = detectSplatFormat(file.name);
+    if (!fmt) {
+      rejected.push(file.name);
+      continue;
+    }
+    const id = makeUploadedSplatId(file.name, getAllRooms().map((r) => r.id));
+    const entry: SplatRoomEntry = {
+      id,
+      name: stripSplatExtension(file.name),
+      isUploaded: true,
+      fileType: fmt,
+      fileExt: file.name.split(".").pop()?.toLowerCase() || "splat",
+      objectUrl: URL.createObjectURL(file),
+      fileSizeBytes: file.size,
+      orientation: "colmap",
+    };
+    uploadedRooms.push(entry);
+    added.push(entry);
+  }
+
+  if (rejected.length > 0) {
+    showToast(`Skipped unsupported file(s): ${rejected.join(", ")}`, 3600);
+  }
+  if (added.length === 0) return;
+
+  syncRoomSelectors();
+  await loadVenue(added[0].id);
+  showToast(
+    `Loaded "${added[0].name}" (${added.length} splat${added.length > 1 ? "s" : ""} added) · Hold Ctrl + Left-Click to drop a teleport`,
+    4200,
+  );
+}
+
+async function loadVenue(venueId: string, spawnOverride: ResolvedSpawnPose | null = null): Promise<void> {
   const t0 = performance.now();
+  activeSpawnOverride = spawnOverride;
+  (window as any).__NAMMA_SPAWN_OVERRIDE_ACTIVE = Boolean(spawnOverride);
+  try {
+    const nb = (window as any).__NAMMA_BRIDGE;
+    if (nb?.waveState) nb.waveState.active = false;
+  } catch { /* ignore */ }
+  document.body.classList.toggle("ns-venue-floor", venueId === "iitb_floor");
+
   const loaderEl = $("loader");
   loaderEl.classList.remove("hidden", "fade-out");
-  setLoaderProgress(12, "Loading venue configuration…", venueId.replace(/_/g, " ").toUpperCase());
+  closeTeleportPopover();
 
-  // Sync URL query param without reloading
-  const u = new URL(window.location.href);
-  u.searchParams.set("venue", venueId);
-  window.history.replaceState({}, "", u.toString());
+  const uploadedRoom = uploadedRooms.find((r) => r.id === venueId);
+  setLoaderProgress(
+    12,
+    uploadedRoom ? "Loading uploaded Gaussian Splat…" : "Loading venue configuration…",
+    uploadedRoom ? uploadedRoom.name.toUpperCase() : venueId.replace(/_/g, " ").toUpperCase(),
+  );
+
+  // Sync URL query param only for built-in venues
+  if (!uploadedRoom) {
+    const u = new URL(window.location.href);
+    u.searchParams.set("venue", venueId);
+    window.history.replaceState({}, "", u.toString());
+  }
 
   autoWalker.stop();
   arNav.stop();
@@ -278,18 +706,158 @@ async function loadVenue(venueId: string): Promise<void> {
     splatMesh = null;
   }
 
+  if (uploadedRoom) {
+    collision.dispose();
+    poiManager.clear(uploadedRoom.id);
+
+    const floorY = spawnOverride ? spawnOverride.position[1] : (uploadedRoom.floorY ?? 0);
+    const sp = spawnOverride?.position ?? uploadedRoom.spawnPosition ?? [0, floorY, 0];
+    const startYaw = spawnOverride?.yaw ?? uploadedRoom.spawnYaw ?? 0;
+    currentVenue = {
+      id: uploadedRoom.id,
+      name: uploadedRoom.name,
+      scale: 1,
+      floor_height: floorY,
+      sog_rotation_euler: SPLAT_ORIENTATIONS[uploadedRoom.orientation ?? "colmap"].euler,
+      seed_position: [sp[0], floorY + eyeHeight, sp[2]],
+      start_pose: { position: [sp[0], floorY + eyeHeight, sp[2]], yaw: startYaw },
+    };
+
+    feetPos.set(sp[0], floorY, sp[2]);
+    yaw = startYaw;
+    pitch = 0;
+    camera.position.set(feetPos.x, feetPos.y + eyeHeight, feetPos.z);
+
+    setLoaderProgress(38, `Decoding ${uploadedRoom.name} (.${uploadedRoom.fileExt})…`, uploadedRoom.name);
+    let loadFailed = false;
+    try {
+      splatMesh = attachSplatWave(
+        new SplatMesh({
+          url: uploadedRoom.objectUrl,
+          fileType: uploadedRoom.fileType,
+          fileName: uploadedRoom.name,
+          raycastable: true,
+        }),
+      );
+      (window as any).__NAMMA_SPLAT = splatMesh;
+      (window as any).__NAMMA_ACTIVE_VID = uploadedRoom.id;
+
+      const sr = SPLAT_ORIENTATIONS[uploadedRoom.orientation ?? "colmap"].euler;
+      splatMesh.rotation.set(sr[0], sr[1], sr[2]);
+      scene.add(splatMesh);
+      activeAssetFormat = "sog";
+
+      if ((splatMesh as any).initialized && typeof (splatMesh as any).initialized.then === "function") {
+        await Promise.race([
+          (splatMesh as any).initialized.catch(() => { loadFailed = true; }),
+          new Promise((resolve) => window.setTimeout(resolve, 25000)),
+        ]);
+      }
+
+      if (!loadFailed && splatMesh) {
+        try {
+          splatMesh.updateMatrixWorld(true);
+          const box = splatMesh.getBoundingBox(true).clone();
+          box.applyMatrix4(splatMesh.matrixWorld);
+          if (!box.isEmpty()) {
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const maxSpan = Math.max(size.x, size.y, size.z);
+            if (!spawnOverride && !uploadedRoom.spawnPosition && Number.isFinite(maxSpan) && maxSpan < 250) {
+              const targetCamY = box.min.y + Math.min(eyeHeight, Math.max(0.45, size.y * 0.48));
+              const nextFloorY = +(targetCamY - eyeHeight).toFixed(3);
+              const spawnZ = +(center.z + Math.max(1.8, Math.min(3.5, size.z * 0.55))).toFixed(3);
+              const spawnX = +center.x.toFixed(3);
+              uploadedRoom.floorY = nextFloorY;
+              uploadedRoom.spawnPosition = [spawnX, nextFloorY, spawnZ];
+              uploadedRoom.spawnYaw = 0;
+              currentVenue.floor_height = nextFloorY;
+              feetPos.set(spawnX, nextFloorY, spawnZ);
+              camera.position.set(feetPos.x, feetPos.y + eyeHeight, feetPos.z);
+            }
+            box.expandByPoint(feetPos);
+            navEngine.seedOpenFloor(box, currentVenue.floor_height);
+          } else {
+            navEngine.seedOpenFloor(
+              new THREE.Box3(
+                new THREE.Vector3(feetPos.x - 8, feetPos.y, feetPos.z - 8),
+                new THREE.Vector3(feetPos.x + 8, feetPos.y + 3, feetPos.z + 8),
+              ),
+              currentVenue.floor_height,
+            );
+          }
+        } catch {
+          navEngine.seedOpenFloor(
+            new THREE.Box3(
+              new THREE.Vector3(feetPos.x - 8, feetPos.y, feetPos.z - 8),
+              new THREE.Vector3(feetPos.x + 8, feetPos.y + 3, feetPos.z + 8),
+            ),
+            currentVenue.floor_height,
+          );
+        }
+      }
+    } catch {
+      loadFailed = true;
+    }
+
+    renderCategoriesAndPlaces();
+    refreshActivePortals();
+    suppressedPortalIds = computeSuppressedOnSpawn(activePortals, feetPos);
+
+    const ttffSec = +((performance.now() - t0) / 1000).toFixed(2);
+    (window as any).__nammaMetrics = {
+      venue: venueId,
+      ttffSec,
+      pois: 0,
+      portals: activePortals.length,
+      navBackend: navEngine.getNavBackend(),
+      assetFormat: uploadedRoom.fileExt || "splat",
+      cloudSync: false,
+      spawnReason: spawnOverride?.reason ?? "default",
+    };
+
+    setLoaderProgress(100, loadFailed ? "Loaded with fallback" : "Ready");
+    loaderEl.classList.add("fade-out");
+    window.setTimeout(() => loaderEl.classList.add("hidden"), 460);
+    if (loadFailed) showToast(`Warning: "${uploadedRoom.name}" had parsing issues.`);
+    return;
+  }
+
+  const builtinMeta = builtinRooms.find((r) => r.id === venueId);
+  const builtinFloorY = builtinMeta?.floorY ?? 0;
+  const builtinSpawn = builtinMeta?.spawnPosition ?? [0, builtinFloorY, 0];
+  currentVenue = {
+    id: venueId,
+    name: builtinMeta?.name || venueId.replace(/_/g, " ").toUpperCase(),
+    scale: 1,
+    floor_height: builtinFloorY,
+    seed_position: [builtinSpawn[0], builtinFloorY + eyeHeight, builtinSpawn[2]],
+    start_pose: {
+      position: [builtinSpawn[0], builtinFloorY + eyeHeight, builtinSpawn[2]],
+      yaw: builtinMeta?.spawnYaw ?? 0,
+    },
+  };
+
   const base = `${ASSET_BASE}/venues/${venueId}`;
   const cb = `?v=${Date.now()}`;
   try {
     const vRes = await fetch(`${base}/venue.json${cb}`);
-    if (vRes.ok) currentVenue = (await vRes.json()) as VenueConfig;
-  } catch { /* keep fallback */ }
+    if (vRes.ok && !String(vRes.headers.get("content-type") || "").includes("text/html")) {
+      currentVenue = (await vRes.json()) as VenueConfig;
+    }
+  } catch { /* keep built-in fallback */ }
 
   setLoaderProgress(26, "Streaming 3D Gaussian Splat (.sog)…", currentVenue.name);
 
-  const sp = currentVenue.start_pose?.position ?? [0, currentVenue.floor_height + eyeHeight, 0];
-  feetPos.set(sp[0], currentVenue.floor_height, sp[2]);
-  yaw = currentVenue.start_pose?.yaw ?? 0;
+  if (spawnOverride) {
+    currentVenue.floor_height = spawnOverride.position[1];
+    feetPos.set(spawnOverride.position[0], spawnOverride.position[1], spawnOverride.position[2]);
+    yaw = spawnOverride.yaw ?? (currentVenue.start_pose?.yaw ?? 0);
+  } else {
+    const sp = currentVenue.start_pose?.position ?? [0, currentVenue.floor_height + eyeHeight, 0];
+    feetPos.set(sp[0], currentVenue.floor_height, sp[2]);
+    yaw = currentVenue.start_pose?.yaw ?? 0;
+  }
   pitch = 0;
   camera.position.set(feetPos.x, feetPos.y + eyeHeight, feetPos.z);
 
@@ -323,7 +891,7 @@ async function loadVenue(venueId: string): Promise<void> {
         }
       } catch { /* fallback to .sog */ }
     }
-    splatMesh = attachSplatWave(new SplatMesh((__isRawPly ? { url: loadedUrl } : (usePaged ? { url: loadedUrl, paged: true } : { url: loadedUrl })) as any));
+    splatMesh = attachSplatWave(new SplatMesh((__isRawPly ? { url: loadedUrl, raycastable: true } : (usePaged ? { url: loadedUrl, paged: true, raycastable: true } : { url: loadedUrl, raycastable: true })) as any));
     (window as any).__NAMMA_SPLAT = splatMesh;
     (window as any).__NAMMA_ACTIVE_VID = __targetVid;
     // __NAMMA_RAW_PLY_END
@@ -333,13 +901,15 @@ async function loadVenue(venueId: string): Promise<void> {
     scene.add(splatMesh);
     if ((splatMesh as any).initialized && typeof (splatMesh as any).initialized.then === "function") {
       splatInitPromise = Promise.race([
-        (splatMesh as any).initialized,
+        (splatMesh as any).initialized.catch(() => undefined),
         new Promise((resolve) => window.setTimeout(resolve, 120000)),
       ]);
     }
   } else {
     activeAssetFormat = "sandbox";
-    showToast("No scene.sog found for this venue.", 4500);
+    // Still render clean floor navgrid/portals when built-in splat binary isn't bundled locally
+    const __targetVid = (String(base).match(/venues\/([^/?#]+)/i)?.[1] || venueId).toLowerCase();
+    (window as any).__NAMMA_ACTIVE_VID = __targetVid;
   }
 
   setLoaderProgress(54, "Loading collision geometry…");
@@ -355,37 +925,44 @@ async function loadVenue(venueId: string): Promise<void> {
   setLoaderProgress(94, "Finalizing 3DGS shader & splats…");
   await splatInitPromise;
 
-  const eg = navEngine.getEffectiveGrid();
-  if (eg) {
-    const [gx, gz] = navEngine.worldToCell(feetPos.x, feetPos.z);
-    if (eg.cells[gz * eg.width + gx] === 1) {
-      let bestD = Infinity, bx = feetPos.x, bz = feetPos.z;
-      for (let z = 0; z < eg.height; z++) {
-        for (let x = 0; x < eg.width; x++) {
-          if (eg.cells[z * eg.width + x] === 0) {
-            const wpt = navEngine.cellToWorld(x, z);
-            const d = Math.hypot(wpt.x - feetPos.x, wpt.z - feetPos.z);
-            if (d < bestD) { bestD = d; bx = wpt.x; bz = wpt.z; }
+  if (!spawnOverride) {
+    const eg = navEngine.getEffectiveGrid();
+    if (eg) {
+      const [gx, gz] = navEngine.worldToCell(feetPos.x, feetPos.z);
+      if (eg.cells[gz * eg.width + gx] === 1) {
+        let bestD = Infinity, bx = feetPos.x, bz = feetPos.z;
+        for (let z = 0; z < eg.height; z++) {
+          for (let x = 0; x < eg.width; x++) {
+            if (eg.cells[z * eg.width + x] === 0) {
+              const wpt = navEngine.cellToWorld(x, z);
+              const d = Math.hypot(wpt.x - feetPos.x, wpt.z - feetPos.z);
+              if (d < bestD) { bestD = d; bx = wpt.x; bz = wpt.z; }
+            }
           }
         }
+        feetPos.set(bx, currentVenue.floor_height, bz);
+        camera.position.set(feetPos.x, feetPos.y + eyeHeight, feetPos.z);
       }
-      feetPos.set(bx, currentVenue.floor_height, bz);
-      camera.position.set(feetPos.x, feetPos.y + eyeHeight, feetPos.z);
     }
   }
 
   renderCategoriesAndPlaces();
+  refreshActivePortals();
+  suppressedPortalIds = computeSuppressedOnSpawn(activePortals, feetPos);
 
   const ttffSec = +((performance.now() - t0) / 1000).toFixed(2);
   (window as any).__nammaMetrics = {
-    venue: venueId, ttffSec, pois: poiManager.pois.length,
+    venue: venueId, ttffSec, pois: poiManager.pois.length, portals: activePortals.length,
     navBackend: navEngine.getNavBackend(), assetFormat: activeAssetFormat, cloudSync: isSupabaseConfigured(),
+    spawnReason: spawnOverride?.reason ?? "default",
   };
 
   setLoaderProgress(100, "Ready");
   loaderEl.classList.add("fade-out");
   window.setTimeout(() => loaderEl.classList.add("hidden"), 460);
-  showToast(`${currentVenue.name} ready (${ttffSec}s · ${activeAssetFormat.toUpperCase()})`);
+  if (!spawnOverride) {
+    showToast(`${currentVenue.name} ready (${ttffSec}s · ${activeAssetFormat.toUpperCase()})`);
+  }
 }
 
 function drawGridEditor(): void {
@@ -408,14 +985,107 @@ $("btn-mode").onclick = () => {
   if (walkMode) feetPos.y = currentVenue.floor_height;
   showToast(walkMode ? "Walk Mode (eye-level collision)" : "Free Fly (WASD + E Up / Q Down)");
 };
-$("btn-places").onclick = () => { $("ar-panel").classList.add("hidden"); $("places-drawer").classList.toggle("hidden"); renderCategoriesAndPlaces(); };
+$("btn-places").onclick = () => {
+  $("ar-panel").classList.add("hidden");
+  $("splats-drawer").classList.add("hidden");
+  $("places-drawer").classList.toggle("hidden");
+  renderCategoriesAndPlaces();
+};
 $("btn-close-places").onclick = () => $("places-drawer").classList.add("hidden");
-$("btn-ar").onclick = () => { $("places-drawer").classList.add("hidden"); $("ar-panel").classList.toggle("hidden"); populateArSelects(); };
+$("btn-splats").onclick = () => {
+  $("ar-panel").classList.add("hidden");
+  $("places-drawer").classList.add("hidden");
+  $("splats-drawer").classList.toggle("hidden");
+  syncRoomSelectors();
+};
+$("btn-close-splats").onclick = () => $("splats-drawer").classList.add("hidden");
+$("btn-ar").onclick = () => {
+  $("places-drawer").classList.add("hidden");
+  $("splats-drawer").classList.add("hidden");
+  $("ar-panel").classList.toggle("hidden");
+  populateArSelects();
+};
 $("btn-close-ar").onclick = () => $("ar-panel").classList.add("hidden");
 $("btn-zen").onclick = () => document.body.classList.toggle("zen-mode");
 $("btn-exit-zen").onclick = () => document.body.classList.remove("zen-mode");
 $("btn-help").onclick = () => $("help-modal").classList.toggle("hidden");
 $("btn-close-help").onclick = () => $("help-modal").classList.add("hidden");
+
+// Multi-Splat File Input & Drag-and-Drop + Teleport Popover Handlers
+const splatFileInput = $<HTMLInputElement>("splat-file-input");
+const splatDropzone = $("splat-dropzone");
+splatFileInput.addEventListener("change", () => {
+  if (splatFileInput.files && splatFileInput.files.length > 0) {
+    void handleUploadedSplatFiles(splatFileInput.files);
+    splatFileInput.value = "";
+  }
+});
+splatDropzone.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  splatDropzone.classList.add("drag-over");
+});
+splatDropzone.addEventListener("dragleave", () => splatDropzone.classList.remove("drag-over"));
+splatDropzone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  splatDropzone.classList.remove("drag-over");
+  if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+    void handleUploadedSplatFiles(e.dataTransfer.files);
+  }
+});
+
+$("btn-close-teleport").onclick = () => closeTeleportPopover();
+$("btn-cancel-teleport").onclick = () => closeTeleportPopover();
+$<HTMLSelectElement>("teleport-spawn-mode").addEventListener("change", (e) => {
+  const mode = (e.target as HTMLSelectElement).value;
+  $("teleport-custom-spawn").classList.toggle("hidden", mode !== "custom");
+});
+$<HTMLFormElement>("teleport-popover").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!pendingPortalPos) return;
+  const nameInput = $<HTMLInputElement>("teleport-name-input");
+  const targetSel = $<HTMLSelectElement>("teleport-target-select");
+  const spawnModeSel = $<HTMLSelectElement>("teleport-spawn-mode");
+  const errEl = $("teleport-error");
+  const name = nameInput.value.trim();
+  if (!name) {
+    errEl.textContent = "Enter a portal name first.";
+    errEl.classList.remove("hidden");
+    nameInput.focus();
+    return;
+  }
+  const targetId = targetSel.value;
+  if (!targetId) {
+    errEl.textContent = "Select a destination splat first.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+
+  const spawnMode = (spawnModeSel.value || "auto") as PortalSpawnMode;
+  let targetSpawnPosition: [number, number, number] | undefined;
+  if (spawnMode === "custom") {
+    const sx = Number($<HTMLInputElement>("teleport-spawn-x").value);
+    const sy = Number($<HTMLInputElement>("teleport-spawn-y").value);
+    const sz = Number($<HTMLInputElement>("teleport-spawn-z").value);
+    if (!Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(sz)) {
+      errEl.textContent = "Enter valid X, Y, Z spawn coordinates.";
+      errEl.classList.remove("hidden");
+      return;
+    }
+    targetSpawnPosition = [+sx.toFixed(3), +sy.toFixed(3), +sz.toFixed(3)];
+  }
+
+  const { portal } = addTeleportPortal(localStorage, {
+    name,
+    sourceSplatId: currentVenue.id,
+    targetSplatId: targetId,
+    position: pendingPortalPos,
+    spawnMode,
+    targetSpawnPosition,
+  });
+  closeTeleportPopover();
+  refreshActivePortals();
+  showToast(`Saved teleport "${portal.name}" → ${getRoomName(targetId)}`);
+});
 
 $("btn-close-poi-action").onclick = () => $("poi-action-card").classList.add("hidden");
 $("btn-poi-nav").onclick = () => { if (selectedPoi) routeToPoi(selectedPoi); };
@@ -583,6 +1253,17 @@ $("btn-copy-link").onclick = () => { void navigator.clipboard.writeText($("qr-ur
 canvas.addEventListener("mousedown", (e) => {
   if (e.button !== 0) return;
   const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+
+  // Hidden Ctrl + Left-Click Teleport Portal Placement
+  if ((e.ctrlKey || e.metaKey) && !calibrator.active && !taggingMode) {
+    e.preventDefault();
+    e.stopPropagation();
+    isDragging = false;
+    const pickedPos = pickTeleportWorldPos(ndc);
+    openTeleportPopover(e.clientX, e.clientY, pickedPos);
+    return;
+  }
+
   if (calibrator.active) {
     const pick = collision.pickMedianPoint(ndc, camera, currentVenue.floor_height);
     if (!pick) { showToast("Click directly on a room surface."); return; }
@@ -609,7 +1290,7 @@ canvas.addEventListener("mousedown", (e) => {
     taggingMode = false; $("btn-tag-poi").classList.remove("warn");
     return;
   }
-  isDragging = true; lastX = e.clientX; lastY = e.clientY;
+  isDragging = true; lastX = e.clientX; lastY = e.clientY; downX = e.clientX; downY = e.clientY;
 });
 window.addEventListener("mousemove", (e) => {
   if (!isDragging) return;
@@ -617,16 +1298,33 @@ window.addEventListener("mousemove", (e) => {
   pitch = Math.max(-1.42, Math.min(1.42, pitch - (e.clientY - lastY) * 0.0042));
   lastX = e.clientX; lastY = e.clientY;
 });
-window.addEventListener("mouseup", () => { isDragging = false; });
+window.addEventListener("mouseup", (e) => {
+  const wasDragging = isDragging;
+  isDragging = false;
+  if (wasDragging && e.button === 0 && e.target === canvas && !e.ctrlKey && !e.metaKey) {
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) < 5) {
+      const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+      const hitPortal = portalWorld.pickPortalMesh(ndc, camera);
+      if (hitPortal) void activateTeleportPortal(hitPortal);
+    }
+  }
+});
 canvas.addEventListener("contextmenu", (e) => {
   e.preventDefault();
+  if (e.ctrlKey || e.metaKey) return;
   const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   const pick = collision.pickMedianPoint(ndc, camera, currentVenue.floor_height);
   if (pick) routeToPoint(new THREE.Vector3(pick.point.x, currentVenue.floor_height, pick.point.z), "Pinned Spot");
 });
 window.addEventListener("keydown", (e) => {
-  if (document.activeElement?.tagName === "INPUT") return;
   const k = e.key.toLowerCase();
+  if (k === "escape" && !$("teleport-popover").classList.contains("hidden")) {
+    e.preventDefault();
+    closeTeleportPopover();
+    return;
+  }
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
   keys.add(k);
   if (k === "f2" || (k === "e" && walkMode && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); $("btn-edit").click(); }
   if (k === "z") $("btn-zen").click();
@@ -637,6 +1335,7 @@ window.addEventListener("keydown", (e) => {
     $("qr-modal").classList.add("hidden");
     $("help-modal").classList.add("hidden");
     $("poi-action-card").classList.add("hidden");
+    closeTeleportPopover();
   }
 });
 window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
@@ -799,17 +1498,21 @@ function animate(now: number): void {
     };
     (window as any).__NAMMA_BRIDGE = __nb;
     (window as any).__NAMMA_CAM = camera;
-      // __NAMMA_SPAWN_GUARD: Keep White Floor exact lobby spawn; leave Auditorium native spawn untouched!
+      // __NAMMA_SPAWN_GUARD: Keep White Floor exact lobby spawn; preserve return spawn overrides!
   setTimeout(() => {
     try {
+      if ((window as any).__NAMMA_SPAWN_OVERRIDE_ACTIVE || activeSpawnOverride) return;
       const vid = ((window as any).__NAMMA_ACTIVE_VID || new URLSearchParams(window.location.search).get('venue') || 'iitb_auditorium').toLowerCase();
       const hasSaved = Object.keys(localStorage).some((k) => /lock|spawn|start|hero|cam/i.test(k) && k.toLowerCase().includes(vid));
       const nb = (window as any).__NAMMA_BRIDGE;
       const cam = (window as any).__NAMMA_CAM;
       if (!hasSaved && nb && cam && vid === 'iitb_floor') {
         nb.setPosXZ(9.06, 14.57);
+        feetPos.y = +(2.27 - eyeHeight).toFixed(3);
         cam.position.y = 2.27;
-        cam.lookAt(1.29, 2.22, -0.72);
+        const dx = 1.29 - 9.06, dz = -0.72 - 14.57;
+        yaw = Math.atan2(-dx, -dz);
+        pitch = 0;
       }
     } catch (_) {}
   }, 650);
@@ -1175,9 +1878,18 @@ function animate(now: number): void {
   }
   __aw?.tick?.();
   // __NAMMA_AUTOWALK_END
+  updateSuppressedPortals(suppressedPortalIds, activePortals, feetPos);
+  if (!isTransitioningSplat && activePortals.length > 0 && smoothVel.lengthSq() > 0.002) {
+    const hitPortal = findTriggeredPortal(activePortals, feetPos, now, teleportCooldownUntilMs, 0.85, suppressedPortalIds);
+    if (hitPortal) {
+      void activateTeleportPortal(hitPortal);
+    }
+  }
+
   renderer.render(scene, camera);
   poiManager.updateScreenLabels(camera, window.innerWidth, window.innerHeight, scene);
-  drawMinimap($<HTMLCanvasElement>("minimap-canvas"), navEngine, poiManager.pois, feetPos, yaw);
+  portalWorld.tick(camera, window.innerWidth, window.innerHeight, now);
+  drawMinimap($<HTMLCanvasElement>("minimap-canvas"), navEngine, poiManager.pois, feetPos, yaw, activePortals);
 
   fpsFrames++;
   if (now - fpsLast >= 500) {
@@ -1199,17 +1911,34 @@ async function initApp(): Promise<void> {
 
   if (venues.length === 0) {
     venues = [
-      { id: "iitb_auditorium", name: "IITB AUDITORIUM" },
-      { id: "iitb_floor", name: "IITB FLOOR" },
+      { id: "iitb_auditorium", name: "IITB Auditorium" },
+      { id: "iitb_floor", name: "IITB White Floor" },
     ];
   }
-  select.innerHTML = "";
+  builtinRooms.length = 0;
   for (const v of venues) {
-    const opt = document.createElement("option");
-    opt.value = v.id;
-    opt.textContent = v.name;
-    select.appendChild(opt);
+    let spawnPosition: [number, number, number] | undefined;
+    let spawnYaw: number | undefined;
+    let floorY: number | undefined;
+    if (v.spawn?.position) {
+      floorY = +(v.spawn.position[1] - eyeHeight).toFixed(3);
+      spawnPosition = [v.spawn.position[0], floorY, v.spawn.position[2]];
+      if (v.spawn.target) {
+        const dx = v.spawn.target[0] - v.spawn.position[0];
+        const dz = v.spawn.target[2] - v.spawn.position[2];
+        if (dx * dx + dz * dz > 1e-4) spawnYaw = Math.atan2(-dx, -dz);
+      }
+    }
+    builtinRooms.push({
+      id: v.id,
+      name: v.name,
+      isUploaded: false,
+      floorY,
+      spawnPosition,
+      spawnYaw,
+    });
   }
+  syncRoomSelectors();
 
   const params = new URLSearchParams(window.location.search);
   const reqVenue = params.get("venue");

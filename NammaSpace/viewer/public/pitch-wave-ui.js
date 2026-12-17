@@ -4,7 +4,7 @@
   window.__NAMMA_WASD_AR_V11 = true;
 
   const getVenueId = () => (new URLSearchParams(window.location.search).get('venue') || 'iitb_auditorium').toLowerCase();
-  if (getVenueId() === 'iitb_floor') document.body.classList.add('ns-venue-floor');
+  if (getVenueId() === 'iitb_floor' && document.body) document.body.classList.add('ns-venue-floor');
 
   const toast = document.createElement('div');
   toast.id = 'ns-toast';
@@ -248,8 +248,12 @@
     if (vSel && !vSel.__nsBound) {
       vSel.__nsBound = true;
       vSel.addEventListener('change', () => {
-        if (vSel.value && vSel.value.toLowerCase() !== getVenueId()) {
-          window.location.search = `?venue=${encodeURIComponent(vSel.value)}`;
+        if (window.__NAMMA_SPA_NAV) return;
+        const val = vSel.value || '';
+        const isUploaded = val.startsWith('local_splat_') || vSel.selectedOptions?.[0]?.dataset?.uploaded === '1';
+        if (isUploaded) return;
+        if (val && val.toLowerCase() !== getVenueId()) {
+          window.location.search = `?venue=${encodeURIComponent(val)}`;
         }
       });
     }

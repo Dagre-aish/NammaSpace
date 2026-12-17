@@ -111,6 +111,15 @@ export class PoiManager {
     await this.load(this.venueId, poisUrl);
   }
 
+  public clear(venueId = ""): void {
+    this.venueId = venueId;
+    this.pois = [];
+    this.occludedIds.clear();
+    this.occlHidden.clear();
+    this.rebuildIndex();
+    this.rebuildDomTags();
+  }
+
   private persist(): void {
     localStorage.setItem(`namma_pois_v5_${this.venueId}`, JSON.stringify(this.pois));
     void pushCloudPois(this.venueId, this.pois);
@@ -269,6 +278,7 @@ export function drawMinimap(
   pois: POI[],
   playerPos: THREE.Vector3,
   playerYaw: number,
+  portals: ReadonlyArray<{ position: [number, number, number] }> = [],
 ): void {
   const ctx = canvas.getContext("2d");
   const g = nav.getEffectiveGrid();
@@ -315,6 +325,22 @@ export function drawMinimap(
   for (const p of pois) {
     const [px, py] = toPx(p.position[0], p.position[2]);
     ctx.beginPath(); ctx.arc(px, py, 2.8, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Teleport Portals
+  ctx.fillStyle = "#38bdf8";
+  ctx.strokeStyle = "#fef08a";
+  ctx.lineWidth = 1.2;
+  for (const pt of portals) {
+    const [px, py] = toPx(pt.position[0], pt.position[2]);
+    ctx.beginPath();
+    ctx.moveTo(px, py - 5);
+    ctx.lineTo(px + 5, py);
+    ctx.lineTo(px, py + 5);
+    ctx.lineTo(px - 5, py);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
 
   // Player dot + heading cone

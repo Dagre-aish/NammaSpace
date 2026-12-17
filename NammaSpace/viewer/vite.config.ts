@@ -1,12 +1,9 @@
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
-
-
-
-
-
-
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const nammaLocalPlyPlugin = () => {
   const serve = (req: any, res: any, next: any) => {
@@ -17,9 +14,13 @@ const nammaLocalPlyPlugin = () => {
       req.on('end', () => {
         try {
           JSON.parse(body);
-          fs.writeFileSync('C:/NammaSpace/viewer/public/venues/iitb_auditorium/autowalk_target.json', body, 'utf8');
-          if (fs.existsSync('C:/NammaSpace/viewer/dist/venues/iitb_auditorium')) {
-            fs.writeFileSync('C:/NammaSpace/viewer/dist/venues/iitb_auditorium/autowalk_target.json', body, 'utf8');
+          const pubPath = path.resolve(__dirname, 'public/venues/iitb_auditorium/autowalk_target.json');
+          if (fs.existsSync(path.dirname(pubPath))) {
+            fs.writeFileSync(pubPath, body, 'utf8');
+          }
+          const distDir = path.resolve(__dirname, 'dist/venues/iitb_auditorium');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(path.join(distDir, 'autowalk_target.json'), body, 'utf8');
           }
           res.statusCode = 200; res.setHeader('Content-Type', 'application/json'); res.end('{"ok":true}');
         } catch (e: any) { res.statusCode = 400; res.end(String(e)); }
@@ -33,9 +34,13 @@ const nammaLocalPlyPlugin = () => {
       req.on('end', () => {
         try {
           JSON.parse(body);
-          fs.writeFileSync('C:/NammaSpace/viewer/public/venues/iitb_floor/ar_route.json', body, 'utf8');
-          if (fs.existsSync('C:/NammaSpace/viewer/dist/venues/iitb_floor')) {
-            fs.writeFileSync('C:/NammaSpace/viewer/dist/venues/iitb_floor/ar_route.json', body, 'utf8');
+          const pubPath = path.resolve(__dirname, 'public/venues/iitb_floor/ar_route.json');
+          if (fs.existsSync(path.dirname(pubPath))) {
+            fs.writeFileSync(pubPath, body, 'utf8');
+          }
+          const distDir = path.resolve(__dirname, 'dist/venues/iitb_floor');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(path.join(distDir, 'ar_route.json'), body, 'utf8');
           }
           res.statusCode = 200; res.setHeader('Content-Type', 'application/json'); res.end('{"ok":true}');
         } catch (e: any) { res.statusCode = 400; res.end(String(e)); }
@@ -44,8 +49,8 @@ const nammaLocalPlyPlugin = () => {
     }
 
     const map: Record<string, string> = {
-      '/local-ply/iitb_auditorium.ply': 'C:/Users/Shorang/Downloads/splat_50000.ply',
-      '/local-ply/iitb_floor.ply': 'C:/Users/Shorang/Downloads/splat_65000.ply',
+      '/local-ply/iitb_auditorium.ply': path.resolve(__dirname, 'public/venues/iitb_auditorium/scene.ply'),
+      '/local-ply/iitb_floor.ply': path.resolve(__dirname, 'public/venues/iitb_floor/scene.ply'),
     };
     const fp = map[url];
     if (!fp || !fs.existsSync(fp)) return next();
@@ -80,10 +85,15 @@ const nammaLocalPlyPlugin = () => {
 };
 
 export default defineConfig({
-  plugins: [nammaLocalPlyPlugin(), ],
-  server: { host: true, allowedHosts: true },
+  plugins: [nammaLocalPlyPlugin()],
+  server: { host: '0.0.0.0', port: 3000, allowedHosts: true },
   optimizeDeps: {
-    exclude: ["@recast-navigation/wasm"],
+    exclude: [
+      "@recast-navigation/wasm",
+      "@recast-navigation/core",
+      "@recast-navigation/three",
+      "@recast-navigation/generators",
+    ],
   },
   build: {
     target: "esnext",

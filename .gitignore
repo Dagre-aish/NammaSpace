@@ -17,6 +17,8 @@ __pycache__/
 node_modules/
 .env
 .env.*
+!.env.example
 
-# Local Vercel metadata
+# Local Vercel & AI Studio metadata
 .vercel
+.aistudio/
