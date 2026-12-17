@@ -1,8 +1,17 @@
-# Heavy splat / point-cloud source files
+# Heavy splat / point-cloud source files & pipeline data/weights
 SPLATFILES/
 *.ply
 *.splat
 *.flat
+*.pt
+*.mp4
+NammaSpace/pipeline/work/
+NammaSpace/pipeline/models/
+NammaSpace/pipeline/raw_videos/
+
+# Python cache
+__pycache__/
+*.pyc
 
 # Dependencies & environment secrets
 node_modules/
